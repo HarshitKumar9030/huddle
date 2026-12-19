@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 — 2026-12-19 · campus polish
+
+- Dock: Places and Map are one switch with a sliding pill; the side slot hands off between the list and the map with motion instead of snapping. Sound no longer looks like a selected tab.
+- Map: breathing "you" dot, the room you are in washed in accent, the rest of your walk as a marching dashed line to a bobbing pin, hover ring and click ripple; enters and leaves like a panel. Reduced motion keeps the information without the movement.
+- No focus outlines anywhere; keyboard focus shows as a surface step on controls and an underline on links.
+- Profile menu replaces the development chip (account card, shortcuts; edit profile and sign out arrive with sign-in).
+- Room card: name rises word by word, a line written for each room, then audio and capacity chips.
+
 ## 0.1.4 — 2026-12-19 · open source
 
 - Huddle is a general product; the organisation is configuration (`NEXT_PUBLIC_HUDDLE_ORG_NAME`), with Zenith School of AI as the bundled demo campus. Mail templates take the organisation name.

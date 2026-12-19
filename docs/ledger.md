@@ -46,3 +46,8 @@
 4. One-time `pnpm admin:seed` command; role capabilities; suspension that revokes sessions immediately.
 5. Onboarding: preferred name, avatar workshop on `avatar.mjs` (validated appearance + generator version), device lobby with camera/mic off and “enter silently”.
 6. Replace the development identity on `/campus` with the real session; keep the dev adapter labelled and production-impossible.
+
+## Decisions 2026-12-19
+- Auth is **credential only** (email + password) for now; Google sign-in is out of scope until the owner asks.
+- Chat must be **real time**, not polled: a WebSocket service (Socket.IO with the Redis adapter, already in compose) fans messages out the moment they are stored.
+- Meetings follow a Gather-like model; the owner will share reference screenshots before Milestone 4 work starts.
