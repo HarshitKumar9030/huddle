@@ -1,0 +1,7 @@
+{
+  "name": "@huddle/ui",
+  "private": true,
+  "type": "module",
+  "description": "Huddle design tokens (CSS + motion) shared by every surface.",
+  "exports": { "./tokens.css": "./src/tokens.css", "./motion": "./src/motion.ts" }
+}

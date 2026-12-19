@@ -1,0 +1,86 @@
+/* Huddle tokens. Warm paper surfaces, dark indigo ink, one accent.
+   Depth comes from surface steps, not borders or shadows. */
+:root {
+  --paper: #f7f3ec;
+  --paper-2: #eee8de;
+  --paper-3: #e3dbcd;
+  --night: #1e1c33;
+  --night-2: #2b2946;
+  --ink: #1f1d3d;
+  --ink-soft: #5d5a78;
+  --ink-faint: #8f8ca6;
+  --accent: #2f5bea;
+  --accent-soft: #e1e8fd;
+  --accent-fill: #2f5bea;   /* button fills: keeps white text at AA in both themes */
+  --accent-hover: #2550d6;
+  --on-accent: #ffffff;
+  /* semantic, never decorative */
+  --ok: #2e8a5b;
+  --warn: #b7791f;
+  --danger: #c2413b;
+  --danger-soft: #f8e1de;
+  --danger-ink: #7d221e;
+  --scrim: rgba(30, 28, 51, 0.28);
+  --grass: #8fc46f;
+  --pen: #e8763a; /* reserved for the human layer */
+
+  --radius-panel: 28px;
+  --radius-inner: 20px;
+  --radius-tile: 14px;
+  --radius-pill: 999px;
+
+  --duration-press: 120ms;
+  --duration-swap: 150ms;
+  --duration-close: 150ms;
+  --duration-open: 250ms;
+  --duration-panel: 400ms;
+  --duration-panel-close: 350ms;
+  --duration-reveal: 500ms;
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-toast-close: 350ms;
+  /* surface motion default; --ease-out kept as an alias of it */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: var(--ease-smooth-out);
+  --ease-in-out: ease-in-out;
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --distance-micro: 4px;
+  --distance-base: 8px;
+  --distance-medium: 12px;
+  --blur-small: 2px;
+  --blur-medium: 3px;
+  --focus: 0 0 0 3px var(--paper), 0 0 0 5px var(--accent);
+}
+/* Dark: night paper. Same structure, surfaces step up in lightness instead of down. */
+.dark {
+  --paper: #17162a;
+  --paper-2: #211f38;
+  --paper-3: #2d2b4a;
+  --night: #0e0d1c;
+  --night-2: #1b1a30;
+  --ink: #edebf8;
+  --ink-soft: #aeabc9;
+  --ink-faint: #7a779d;
+  --accent: #8aa2ff;        /* text, icons, highlights: AA on dark paper */
+  --accent-soft: #263063;
+  --accent-fill: #3b63f0;
+  --accent-hover: #4a70f5;
+  --ok: #5cc08b;
+  --warn: #e0a54a;
+  --danger: #f07a72;
+  --danger-soft: #3d1f26;
+  --danger-ink: #ffc9c3;
+  --pen: #f2925c;
+  --scrim: rgba(6, 5, 16, 0.5);
+  --grass: #2f4a34;
+  --focus: 0 0 0 3px var(--paper), 0 0 0 5px var(--accent);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-press: 0ms; --duration-swap: 0ms; --duration-close: 0ms; --duration-open: 0ms;
+    --duration-panel: 0ms; --duration-panel-close: 0ms; --duration-reveal: 0ms;
+    --duration-stagger: 0ms; --duration-micro: 0ms; --duration-toast-close: 0ms;
+  }
+}
