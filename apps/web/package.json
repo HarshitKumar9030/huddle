@@ -1,0 +1,32 @@
+{
+  "name": "@huddle/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3100",
+    "build": "next build",
+    "start": "next start --port 3100",
+    "typecheck": "tsc --noEmit",
+    "test": "echo 'web unit tests: see e2e' && exit 0",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@huddle/campus-map": "workspace:*",
+    "@huddle/ui": "workspace:*",
+    "@huddle/world-core": "workspace:*",
+    "geist": "1.10.0",
+    "lucide-react": "1.94.0",
+    "motion": "12.43.0",
+    "next": "16.5.3",
+    "pixi.js": "8.23.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}
