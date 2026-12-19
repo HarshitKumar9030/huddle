@@ -1,6 +1,6 @@
 'use client'
 import { io, type Socket } from 'socket.io-client'
-import { PROTOCOL_VERSION, type Ack, type CallGrant, type ClientEvents, type Move, type Peer, type PeerMove, type ServerEvents, type Welcome, type CallState, type Facing, type Music, type ChatMessage, type ChatChannel } from '@huddle/protocol'
+import { PROTOCOL_VERSION, type Ack, type CallGrant, type ClientEvents, type Move, type Peer, type PeerMove, type ServerEvents, type Welcome, type CallState, type Facing, type Music, type MusicMeta, type ChatMessage, type ChatChannel, type CallParticipant, type Status } from '@huddle/protocol'
 
 const NO_ANSWER = { ok: false as const, reason: 'The campus did not answer. Try again.' }
 
@@ -9,7 +9,9 @@ export interface LinkHandlers {
   peerJoin(p: Peer): void
   peerLeave(id: string): void
   peerUpdate(p: Pick<Peer, 'id' | 'seat' | 'room'>): void
-  peerProfile(p: Pick<Peer, 'id' | 'name' | 'avatar' | 'role'>): void
+  peerProfile(p: Pick<Peer, 'id' | 'name' | 'avatar' | 'role' | 'status'>): void
+  waved(from: CallParticipant, at: number): void
+  invited(from: CallParticipant, room: string, at: number): void
   music(room: string, music: Music | null): void
   chat(m: ChatMessage): void
   moves(m: PeerMove[]): void
@@ -30,7 +32,7 @@ export class WorldLink {
   private welcomed = false
   private kicked = false
 
-  constructor(url: string, private getTicket: () => Promise<string>, private map: string, private spawnSeat: () => string | null, private h: LinkHandlers) {
+  constructor(url: string, private getTicket: () => Promise<string>, private map: string, private spawnSeat: () => string | null, private h: LinkHandlers, private status: () => Status = () => 'free') {
     this.socket = io(url, {
       transports: ['websocket'],
       autoConnect: false,
@@ -42,7 +44,7 @@ export class WorldLink {
     const s = this.socket
     s.on('connect', () => {
       this.h.status('connecting')
-      s.emit('hello', { protocol: PROTOCOL_VERSION, map: this.map, spawnSeat: this.welcomed ? null : this.spawnSeat() }, (r) => {
+      s.emit('hello', { protocol: PROTOCOL_VERSION, map: this.map, spawnSeat: this.welcomed ? null : this.spawnSeat(), status: this.status() }, (r) => {
         if (!r.ok) { this.h.status('offline', r.reason); s.disconnect(); return }
         this.welcomed = true
         this.h.welcome(r.welcome)
@@ -57,6 +59,8 @@ export class WorldLink {
     s.on('peer:update', (p) => this.h.peerUpdate(p))
     s.on('peer:profile', (p) => this.h.peerProfile(p))
     s.on('music', (m) => this.h.music(m.room, m.music))
+    s.on('waved', (w) => this.h.waved(w.from, w.at))
+    s.on('call:invited', (c) => this.h.invited(c.from, c.room, c.at))
     s.on('chat', (m) => this.h.chat(m))
     s.on('moves', (m) => this.h.moves(m))
     s.on('seat', (x) => this.h.seat(x.seat, x.by))
@@ -86,8 +90,18 @@ export class WorldLink {
   invite(ids: string[]): Promise<Ack> {
     return this.socket.timeout(4000).emitWithAck('call:invite', { ids }).catch(() => NO_ANSWER)
   }
-  setMusic(room: string, url: string | null): Promise<Ack<{ music: Music | null }>> {
-    return this.socket.timeout(6000).emitWithAck('music:set', { room, url }).catch(() => NO_ANSWER)
+  setMusic(room: string, urls: string[] | null): Promise<Ack<{ music: Music | null }>> {
+    return this.socket.timeout(6000).emitWithAck('music:set', { room, urls }).catch(() => NO_ANSWER)
+  }
+  /** tell the server what this player learned about the room's queue */
+  musicMeta(m: MusicMeta) { if (this.socket.connected) this.socket.emit('music:meta', m) }
+  setStatus(status: Status): Promise<Ack> {
+    if (!this.socket.connected) return Promise.resolve({ ok: true })
+    return this.socket.timeout(4000).emitWithAck('status:set', { status }).catch(() => NO_ANSWER)
+  }
+  wave(to: string): Promise<Ack> {
+    if (!this.socket.connected) return Promise.resolve({ ok: false, reason: 'You are offline.' })
+    return this.socket.timeout(4000).emitWithAck('wave', { to }).catch(() => NO_ANSWER)
   }
   sendChat(channel: ChatChannel, text: string): Promise<Ack<{ message: ChatMessage }>> {
     if (!this.socket.connected) return Promise.resolve({ ok: false, reason: 'You are offline. Reconnect to send messages.' })

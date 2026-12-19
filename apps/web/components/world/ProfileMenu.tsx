@@ -13,7 +13,7 @@ import { faceStyle } from './Call'
 const ROLES: { id: Role; label: string }[] = [{ id: 'member', label: 'Member' }, { id: 'moderator', label: 'Moderator' }, { id: 'admin', label: 'Admin' }]
 const ROLE_NAME: Record<Role, string> = { member: 'Member', moderator: 'Moderator', admin: 'Admin' }
 
-export function ProfileMenu({ me, dev, onHelp, spawnSeat, onClearSpawn, onEditProfile, onRole }: { me: { name: string; avatar: number; role: Role }; dev: boolean; onHelp: () => void; spawnSeat: { id: string; label: string } | null; onClearSpawn: () => void; onEditProfile: () => void; onRole: (r: Role) => void }) {
+export function ProfileMenu({ me, dev, onHelp, spawnSeat, onClearSpawn, onEditProfile, onRole }: { me: { id?: string; name: string; avatar: number; role: Role }; dev: boolean; onHelp: () => void; spawnSeat: { id: string; label: string } | null; onClearSpawn: () => void; onEditProfile: () => void; onRole: (r: Role) => void }) {
   const avatarSheet = `/avatars/v2/sheets/${me.avatar}.png`
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -54,6 +54,7 @@ export function ProfileMenu({ me, dev, onHelp, spawnSeat, onClearSpawn, onEditPr
         onClick={() => setOpen((v) => !v)}
         data-sfx={open ? 'close' : 'open'}
         data-testid="profile-trigger"
+        data-person={me.id}
       >
         {face(36)}
         <span className="profile-name">{me.name}</span>

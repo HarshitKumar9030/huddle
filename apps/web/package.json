@@ -12,18 +12,19 @@
   },
   "dependencies": {
     "@huddle/campus-map": "workspace:*",
+    "@huddle/protocol": "workspace:*",
     "@huddle/ui": "workspace:*",
     "@huddle/world-core": "workspace:*",
     "geist": "1.10.0",
+    "livekit-client": "2.26.3",
     "lucide-react": "1.94.0",
     "motion": "12.43.0",
     "next": "16.5.3",
     "pixi.js": "8.23.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@huddle/protocol": "workspace:*",
-    "socket.io-client": "4.8.4",
-    "livekit-client": "2.26.3"
+    "simple-icons": "16.40.0",
+    "socket.io-client": "4.8.4"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

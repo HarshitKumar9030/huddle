@@ -8,6 +8,7 @@ import type { Ack, Peer, PeerMove, Spawn } from '@huddle/protocol'
 import type { Store, WorldUI } from '../store'
 import { KeyboardInput } from './input'
 import { play } from '../sfx'
+import { MAKER } from './maker'
 
 export const ZOOMS = [0.5, 1, 2, 3] as const
 const FACING_ROW: Record<Facing, number> = { down: 0, left: 1, right: 2, up: 3 }
@@ -105,6 +106,7 @@ export class CampusEngine {
   private occupied = new Map<string, string>()
   private remotes = new Map<string, Remote>()
   private tagLayer: HTMLElement | null = null
+  private maker: { sprite: Sprite; tag: HTMLDivElement; frames: Texture[][] | null; x: number; y: number; near: boolean } | null = null
   private sent = { x: -1, y: -1, moving: false, facing: '' as string, at: 0 }
   private claiming = false
 
@@ -250,6 +252,7 @@ export class CampusEngine {
 
   destroy() {
     this.destroyed = true
+    this.maker?.tag.remove()
     if (this.versionTimer) clearInterval(this.versionTimer)
     this.keyboard.detach()
     window.removeEventListener('blur', this.stopAll)
@@ -313,6 +316,39 @@ export class CampusEngine {
       }
     }).catch(() => { /* keep the tag even if the sheet fails */ })
   }
+  /** the maker by the fountain: an open spot near the landmark, facing whoever walks up */
+  addMaker() {
+    if (this.maker || !this.map) return
+    const l = this.map.manifest.landmarks.find((m) => m.id === MAKER.landmark)
+    if (!l) return
+    const [gx, gy] = [l.goal[0] + MAKER.offset[0], l.goal[1] + MAKER.offset[1]]
+    let spot: [number, number] | null = null
+    for (let d = 0; d <= 96 && !spot; d += 8) {
+      for (let a = 0; a < 16 && !spot; a++) {
+        const x = Math.round(gx + Math.cos((a / 16) * Math.PI * 2) * d), y = Math.round(gy + Math.sin((a / 16) * Math.PI * 2) * d)
+        if (footFits(this.map, x, y)) spot = [x, y]
+        if (d === 0) break
+      }
+    }
+    const [x, y] = spot ?? [l.goal[0], l.goal[1]]
+    const sprite = new Sprite(Texture.EMPTY)
+    sprite.anchor.set(16 / 32, 38 / 40)
+    sprite.position.set(x, y)
+    sprite.zIndex = y
+    this.sorted.addChild(sprite)
+    const tag = document.createElement('div')
+    tag.className = 'name-tag peer-tag maker-tag'
+    tag.setAttribute('aria-hidden', 'true')
+    tag.textContent = MAKER.name
+    this.tagLayer?.appendChild(tag)
+    this.maker = { sprite, tag, frames: null, x, y, near: false }
+    void Assets.load<Texture>(MAKER.sheet).then((sheet) => {
+      if (!this.maker || this.destroyed) return
+      this.maker.frames = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((col) => new Texture({ source: sheet.source, frame: new Rectangle(col * 32, row * 40, 32, 40) })))
+      sprite.texture = this.maker.frames[0]![0]!
+    }).catch(() => {})
+  }
+
   removePeer(id: string) {
     const r = this.remotes.get(id)
     if (!r) return
@@ -381,6 +417,13 @@ export class CampusEngine {
     this.store.set({ routing: { label: opts.label ?? 'destination' }, seatPrompt: null })
     if (opts.label) this.announce(`Walking to ${opts.label}.`)
     return true
+  }
+
+  /** walk up to someone: just in front of them, or the nearest spot the path can reach */
+  walkToPeer(id: string) {
+    const r = this.remotes.get(id)
+    if (!r) { this.notify('info', 'They just left.'); return false }
+    return this.walkTo(r.x, r.y + 18, { label: r.name })
   }
 
   walkToRoom(id: string) {
@@ -790,7 +833,6 @@ export class CampusEngine {
   }
 
   private renderRemotes(ms: number, zoom: number) {
-    if (!this.remotes.size) return
     const k = 1 - Math.exp(-ms / 1000 * 12)
     for (const r of this.remotes.values()) {
       r.x += (r.tx - r.x) * k
@@ -805,6 +847,18 @@ export class CampusEngine {
       const sx = this.world.position.x + r.x * zoom
       const sy = this.world.position.y + (r.y - 40 + drop) * zoom
       r.tag.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`
+    }
+    const mk = this.maker
+    if (mk) {
+      const dx = this.body.x - mk.x, dy = this.body.y - mk.y
+      const near = Math.hypot(dx, dy) < MAKER.reach
+      if (near !== mk.near) { mk.near = near; this.store.set({ makerNear: near }) }
+      // he looks at you when you come close, and back at the campus otherwise
+      const facing: Facing = !near ? 'down' : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down'
+      if (mk.frames) mk.sprite.texture = mk.frames[FACING_ROW[facing]]![0]!
+      const sx = this.world.position.x + mk.x * zoom
+      const sy = this.world.position.y + (mk.y - 40) * zoom
+      mk.tag.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`
     }
   }
 

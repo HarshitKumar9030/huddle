@@ -1,6 +1,11 @@
 'use client'
 import { useSyncExternalStore } from 'react'
-import type { CallState, ChatMessage, ChatChannel, Music, Role } from '@huddle/protocol'
+import type { CallState, CallParticipant, ChatMessage, ChatChannel, Music, Role, Status } from '@huddle/protocol'
+
+/** someone else on campus, as the chat panel's People list shows them */
+export interface Person { id: string; name: string; avatar: number; role: Role; room: string | null; status: Status }
+/** a wave or a meeting invite, shown until answered or dismissed */
+export interface Ping { id: string; kind: 'wave' | 'invite'; from: CallParticipant; room: string | null; at: number }
 
 /** Tiny external store. The engine writes here only when something visible changes, never per frame. */
 export function createStore<T extends object>(initial: T) {
@@ -77,7 +82,15 @@ export interface WorldUI {
   /** the call fills the screen */
   callFull: boolean
   chatOpen: boolean
-  chatChannel: ChatChannel
+  chatChannel: ChatChannel | 'people'
+  /** everyone else online, by name */
+  people: Person[]
+  myStatus: Status
+  pings: Ping[]
+  /** server clock minus this device's clock, for music that lines up across devices */
+  clockOffset: number
+  /** standing next to the maker by the fountain */
+  makerNear: boolean
   /** newest last; kept in memory for this visit only */
   chat: ChatMessage[]
   chatUnread: number
@@ -112,6 +125,11 @@ export const initialWorldUI: WorldUI = {
   callFull: false,
   chatOpen: false,
   chatChannel: 'room',
+  people: [],
+  myStatus: 'free',
+  pings: [],
+  clockOffset: 0,
+  makerNear: false,
   chat: [],
   chatUnread: 0,
   roomPeople: {},

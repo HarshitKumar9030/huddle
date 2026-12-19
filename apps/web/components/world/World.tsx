@@ -1,9 +1,9 @@
 'use client'
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { AnimatePresence, MotionConfig } from 'motion/react'
-import { canSetMusic, type ChatChannel, type ChatMessage, type Role, type Spawn, type Welcome } from '@huddle/protocol'
+import { canSetMusic, type ChatChannel, type ChatMessage, type MusicMeta, type Role, type Spawn, type Status, type Welcome } from '@huddle/protocol'
 import { CampusEngine } from '@/lib/engine/engine'
-import { createStore, initialWorldUI, useStore, type WorldUI } from '@/lib/store'
+import { createStore, initialWorldUI, useStore, type Ping, type WorldUI } from '@/lib/store'
 import { WorldLink } from '@/lib/net'
 import { CallController } from '@/lib/call'
 import { TopBar, Dock, SeatPrompt, NoticeToast, RouteChip, type SideView } from './Hud'
@@ -16,7 +16,7 @@ import { Help } from './Help'
 import { StateScreen } from './StateScreen'
 import { RoomBanner } from './RoomBanner'
 import { CallPrompt, CallStage, CallControls } from './Call'
-import { ChatPanel, EditProfile, InvitePicker, MusicEditor, RoomMusic, sheetOf, type Person } from './Social'
+import { ChatPanel, EditProfile, InvitePicker, MakerCard, MusicEditor, Pings, RoomMusic, sheetOf, type Person, type PeopleActions } from './Social'
 import { soundPrefs, subscribeSound } from '@/lib/sfx'
 import { play } from '@/lib/sfx'
 import { isDark, useDark } from '@/lib/theme'
@@ -28,12 +28,14 @@ const MODALS: Surface[] = ['palette', 'help', 'profile', 'invite', 'music']
 const CHAT_KEEP = 300
 
 const SPAWN_KEY = 'huddle.spawnSeat'
+const STATUS_KEY = 'huddle.status'
+const savedStatus = (): Status => { try { const v = localStorage.getItem(STATUS_KEY); return v === 'busy' || v === 'focus' ? v : 'free' } catch { return 'free' } }
 const savedSpawn = () => { try { return localStorage.getItem(SPAWN_KEY) } catch { return null } }
 
 export default function World({ entry }: { entry: Entry }) {
   const identity = entry.identity
   const me = identity.id
-  const store = useMemo(() => createStore<WorldUI>({ ...initialWorldUI, me: { id: identity.id, name: identity.displayName, avatar: identity.avatarIndex, role: identity.role } }), [identity])
+  const store = useMemo(() => createStore<WorldUI>({ ...initialWorldUI, myStatus: typeof window === 'undefined' ? 'free' : savedStatus(), me: { id: identity.id, name: identity.displayName, avatar: identity.avatarIndex, role: identity.role } }), [identity])
   const hostRef = useRef<HTMLDivElement>(null)
   const tagRef = useRef<HTMLDivElement>(null)
   const peerTagsRef = useRef<HTMLDivElement>(null)
@@ -62,17 +64,20 @@ export default function World({ entry }: { entry: Entry }) {
   const roomCounts = useCallback(() => {
     const counts: Record<string, number> = {}
     for (const p of peersRef.current.values()) if (p.room) counts[p.room] = (counts[p.room] ?? 0) + 1
-    store.set({ peerCount: peersRef.current.size, roomPeople: counts })
+    store.set({ peerCount: peersRef.current.size, roomPeople: counts, people: [...peersRef.current.values()].sort((a, b) => a.name.localeCompare(b.name)) })
   }, [store])
 
   const applyWelcome = useCallback((w: Welcome, e: CampusEngine) => {
     e.clearPeers()
     peersRef.current.clear()
-    for (const p of w.peers) { e.addPeer(p); peersRef.current.set(p.id, { id: p.id, name: p.name, avatar: p.avatar, role: p.role, room: p.room }) }
+    for (const p of w.peers) { e.addPeer(p); peersRef.current.set(p.id, { id: p.id, name: p.name, avatar: p.avatar, role: p.role, room: p.room, status: p.status }) }
     e.resetSeats(w.seats, me)
     roomCounts()
-    store.set({ calls: Object.fromEntries(w.calls.map((c) => [c.room, c])), music: w.music, me: { id: w.you.id, name: w.you.name, avatar: w.you.avatar, role: w.you.role } })
+    store.set({ calls: Object.fromEntries(w.calls.map((c) => [c.room, c])), music: w.music, clockOffset: w.now - Date.now(), me: { id: w.you.id, name: w.you.name, avatar: w.you.avatar, role: w.you.role } })
   }, [me, roomCounts, store])
+
+  // newest first, at most three; the same person's newer ping replaces their older one
+  const addPing = useCallback((p: Ping) => store.set((s) => ({ pings: [p, ...s.pings.filter((x) => !(x.from.id === p.from.id && x.kind === p.kind))].slice(0, 3) })), [store])
 
   const addChat = useCallback((m: ChatMessage) => store.set((s) => {
     if (s.chat.some((x) => x.id === m.id)) return {}
@@ -115,12 +120,15 @@ export default function World({ entry }: { entry: Entry }) {
             if (Math.hypot(b.x - w.spawn.x, b.y - w.spawn.y) > 2) e.correct(w.spawn.x, w.spawn.y, w.spawn.facing)
             applyWelcome(w, e)
           },
-          peerJoin: (p) => { engineRef.current?.addPeer(p); peersRef.current.set(p.id, { id: p.id, name: p.name, avatar: p.avatar, role: p.role, room: p.room }); roomCounts() },
+          peerJoin: (p) => { engineRef.current?.addPeer(p); peersRef.current.set(p.id, { id: p.id, name: p.name, avatar: p.avatar, role: p.role, room: p.room, status: p.status }); roomCounts() },
           peerProfile: (p) => {
             engineRef.current?.setPeerProfile(p.id, p.name, p.avatar)
             const was = peersRef.current.get(p.id)
-            if (was) peersRef.current.set(p.id, { ...was, name: p.name, avatar: p.avatar, role: p.role })
+            if (was) peersRef.current.set(p.id, { ...was, name: p.name, avatar: p.avatar, role: p.role, status: p.status })
+            roomCounts()
           },
+          waved: (from, at) => { addPing({ id: `w:${from.id}:${at}`, kind: 'wave', from, room: null, at }); play('chime') },
+          invited: (from, room, at) => { addPing({ id: `i:${from.id}:${at}`, kind: 'invite', from, room, at }); play('chime') },
           music: (room, m) => store.set((s) => {
             const music = { ...s.music }
             if (m) music[room] = m
@@ -156,6 +164,7 @@ export default function World({ entry }: { entry: Entry }) {
             if (reason && reason !== 'map-version') engineRef.current?.toast('info', reason)
           },
         },
+        () => store.get().myStatus,
       )
       linkRef.current = link
       link.connect()
@@ -163,7 +172,7 @@ export default function World({ entry }: { entry: Entry }) {
       setTimeout(() => decide(null), 4000)
     })()
     return () => { alive = false; linkRef.current?.close(); linkRef.current = null; call.destroy() }
-  }, [entry, me, store, call, applyWelcome, roomCounts, addChat])
+  }, [entry, me, store, call, applyWelcome, roomCounts, addChat, addPing])
 
   // ---------- engine ----------
   useEffect(() => {
@@ -177,6 +186,7 @@ export default function World({ entry }: { entry: Entry }) {
         engineRef.current = e
         e.setNameTag(tagRef.current)
         e.setTagLayer(peerTagsRef.current)
+        e.addMaker()
         const link = linkRef.current
         if (link) e.setNet({ move: (m) => link.move(m), claimSeat: (s) => link.claimSeat(s), releaseSeat: () => link.releaseSeat() })
         const w = pendingWelcome.current
@@ -304,14 +314,26 @@ export default function World({ entry }: { entry: Entry }) {
   }, [applyTicket, engine])
 
   // ---------- room music and chat ----------
-  const saveMusic = useCallback(async (url: string | null) => {
+  const saveMusic = useCallback(async (urls: string[] | null) => {
     const s = store.get()
     if (!s.roomId || !linkRef.current) return 'Walk into a room first.'
-    const r = await linkRef.current.setMusic(s.roomId, url)
+    const r = await linkRef.current.setMusic(s.roomId, urls)
     if (!r.ok) return r.reason
     store.set((x) => { const music = { ...x.music }; if (r.music) music[s.roomId!] = r.music; else delete music[s.roomId!]; return { music, musicOff: false } })
     return null
   }, [store])
+  const musicMeta = useCallback((m: MusicMeta) => linkRef.current?.musicMeta(m), [])
+  const peopleActions = useMemo<PeopleActions>(() => ({
+    onWave: async (id) => { const r = await (linkRef.current?.wave(id) ?? Promise.resolve({ ok: false as const, reason: 'You are offline.' })); if (r.ok) play('tap'); return r.ok ? null : r.reason },
+    onInvite: async (id) => { const r = await (linkRef.current?.invite([id]) ?? Promise.resolve({ ok: false as const, reason: 'You are offline.' })); return r.ok ? null : r.reason },
+    onWalk: (id) => { store.set({ chatOpen: false }); engine?.walkToPeer(id); engine?.focusCanvas() },
+    onStatus: (status) => {
+      store.set({ myStatus: status })
+      try { localStorage.setItem(STATUS_KEY, status) } catch { /* private mode */ }
+      void linkRef.current?.setStatus(status)
+    },
+    roomName: (id) => (id ? engine?.map.roomsById.get(id)?.name ?? null : null),
+  }), [store, engine])
   const sendChat = useCallback(async (channel: ChatChannel, text: string) => {
     const r = await (linkRef.current?.sendChat(channel, text) ?? Promise.resolve({ ok: false as const, reason: 'You are offline.' }))
     if (!r.ok) return r.reason
@@ -403,8 +425,12 @@ export default function World({ entry }: { entry: Entry }) {
             <SeatPrompt store={store} engine={engine} onSetSpawn={setSpawnSeat} />
             <CallPrompt store={store} busy={callBusy} onStart={() => void enterCall({ start: true, visibility: 'public', invite: [] })} onStartPrivate={() => { setInvite('start'); open('invite') }} onJoin={() => void enterCall({ start: false })} />
             <CallControls call={call} store={store} onLeave={leaveCall} onInvite={() => { setInvite('add'); open('invite') }} />
-            <RoomMusic store={store} canEdit={canSetMusic(myRole)} onEdit={() => open('music')} />
-            <ChatLayer store={store} onSend={sendChat} />
+            <RoomMusic store={store} canEdit={canSetMusic(myRole)} onEdit={() => open('music')} onMeta={musicMeta} />
+            <ChatLayer store={store} onSend={sendChat} people={peopleActions} />
+            <MakerCard store={store} />
+            <Pings store={store} onWave={peopleActions.onWave} roomName={peopleActions.roomName}
+              onWalkTo={(id) => { engine.walkToPeer(id); engine.focusCanvas() }}
+              onWalkToRoom={(room) => { engine.walkToRoom(room); engine.focusCanvas() }} />
             <Dock store={store} engine={engine} view={view} onView={setView} onHelp={() => open('help')} />
             {touch && <Joystick engine={engine} />}
             {debug && <DevPanel engine={engine} store={store} />}
@@ -446,7 +472,7 @@ export default function World({ entry }: { entry: Entry }) {
   )
 }
 
-function ChatLayer({ store, onSend }: { store: ReturnType<typeof createStore<WorldUI>>; onSend: (c: ChatChannel, t: string) => Promise<string | null> }) {
+function ChatLayer({ store, onSend, people }: { store: ReturnType<typeof createStore<WorldUI>>; onSend: (c: ChatChannel, t: string) => Promise<string | null>; people: PeopleActions }) {
   const open = useStore(store, (x) => x.chatOpen)
-  return <AnimatePresence>{open && <ChatPanel key="chat" store={store} onSend={onSend} onClose={() => store.set({ chatOpen: false })} />}</AnimatePresence>
+  return <AnimatePresence>{open && <ChatPanel key="chat" store={store} onSend={onSend} people={people} onClose={() => store.set({ chatOpen: false })} />}</AnimatePresence>
 }

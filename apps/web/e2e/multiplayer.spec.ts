@@ -118,6 +118,29 @@ test('roles, edit profile, chat, room music, private meetings and full screen', 
   await expect(a.page.getByTestId('chat-unread')).toHaveText('1')
   await a.page.getByTestId('chat-toggle').click()
   await expect(a.page.getByTestId('chat-msg')).toContainText('hello from the lab')
+  // People: B sees who's free, waves; A gets a card and waves back
+  const bName = (await b.page.getByTestId('profile-trigger').innerText()).trim()
+  const bId = (await b.page.getByTestId('profile-trigger').getAttribute('data-person'))!
+  await b.page.getByTestId('chat-tab-people').click()
+  const adaRow = b.page.getByTestId('person').filter({ hasText: 'Ada Admin' })
+  await expect(adaRow).toContainText('Free')
+  await adaRow.getByTestId('person-wave').click()
+  await expect(adaRow).toContainText('Waved')
+  await expect(a.page.getByTestId('ping-wave')).toContainText(`${bName} waved at you`)
+  await a.page.screenshot({ path: path.join(SHOTS, '07-wave.png') })
+  await a.page.getByTestId('ping-wave-back').click()
+  await expect(b.page.getByTestId('ping-wave')).toContainText('Ada Admin waved at you')
+  // focusing turns waves away
+  await b.page.getByTestId('status-focus').click()
+  await a.page.getByTestId('chat-tab-people').click()
+  const bRow = a.page.locator(`[data-testid=person][data-person="${bId}"]`)
+  await expect(bRow).toContainText('Focusing')
+  await expect(bRow.getByTestId('person-wave')).toHaveCount(0)
+  await b.page.screenshot({ path: path.join(SHOTS, '08-people.png') })
+  await b.page.getByTestId('status-free').click()
+  await expect(bRow).toContainText('Free')
+  await b.page.getByTestId('ping-wave').getByRole('button', { name: 'Dismiss' }).click()
+  await b.page.getByTestId('chat-tab-everyone').click()
   await a.page.getByTestId('chat-toggle').click()
 
   // only admins choose room music; members see it and can silence it on their device
@@ -126,10 +149,19 @@ test('roles, edit profile, chat, room music, private meetings and full screen', 
   await a.page.getByTestId('music-url').fill('https://evil.example/not-music')
   await a.page.getByTestId('music-save').click()
   await expect(a.page.getByTestId('music-editor')).toContainText('YouTube or Spotify')
+  // a queue: a video and a playlist, played on one clock for the whole room
+  // start from an empty queue, whatever an earlier visit left
+  while (await a.page.getByRole('button', { name: /^Remove link/ }).count()) await a.page.getByRole('button', { name: /^Remove link/ }).first().click()
   await a.page.getByTestId('music-url').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+  await a.page.getByTestId('music-add').click()
+  await a.page.getByTestId('music-url').fill('https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI')
+  await a.page.getByTestId('music-add').click()
+  await expect(a.page.getByTestId('music-queue').locator('li')).toHaveCount(2)
+  await a.page.screenshot({ path: path.join(SHOTS, '09-music-queue.png') })
   await a.page.getByTestId('music-save').click()
-  await expect(b.page.getByTestId('room-music')).toContainText('Room music')
-  await expect(b.page.locator('iframe.music-yt')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/)
+  await expect(b.page.getByTestId('room-music')).toContainText('2 in the queue')
+  await expect(b.page.getByTestId('room-music').getByRole('img', { name: 'YouTube' })).toBeVisible()
+  await expect(b.page.locator('.music-yt iframe')).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\//)
 
   // a private meeting: B is in the room but can neither hear nor join it
   await a.page.getByTestId('call-start-private').click()
@@ -140,15 +172,16 @@ test('roles, edit profile, chat, room music, private meetings and full screen', 
   await expect(b.page.getByTestId('call-prompt')).toContainText('invite only')
   await expect(b.page.getByTestId('call-join')).toHaveCount(0)
   // the music keeps playing for B, and pauses for A, who is in the meeting
-  await expect(b.page.getByTestId('room-music')).toContainText('From YouTube')
+  await expect(b.page.getByTestId('room-music')).toContainText('2 in the queue')
   await expect(a.page.getByTestId('room-music')).toContainText('Paused for the meeting')
   await b.page.screenshot({ path: path.join(SHOTS, '04-private-locked.png') })
 
   // A invites B: B hears it at once and can join
   await a.page.getByTestId('call-invite').click()
-  const bName = (await b.page.getByTestId('profile-trigger').innerText()).trim()
-  await a.page.getByTestId('invite-row').filter({ hasText: bName }).click()
+  await a.page.locator(`[data-testid=invite-row][data-person="${bId}"]`).click()
   await a.page.getByTestId('invite-confirm').click()
+  await expect(b.page.getByTestId('ping-invite')).toContainText('Ada Admin invited you to a meeting')
+  await b.page.getByTestId('ping-invite').getByRole('button', { name: 'Dismiss' }).click()
   await expect(b.page.getByTestId('call-prompt')).toContainText('you’re invited')
   await expect(b.page.getByTestId('call-prompt')).toContainText('You can hear it')
   await expect(b.page.getByTestId('room-music')).toContainText('Paused for the meeting')
