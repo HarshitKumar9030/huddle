@@ -1,0 +1,23 @@
+{
+  "name": "@huddle/mail",
+  "private": true,
+  "type": "module",
+  "description": "Outbound email: Cloudflare Email Sending in production (mail.getpier.dev), Mailpit in development. Server-only.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:int": "vitest run --config vitest.int.config.ts"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "@types/node": "24.19.5",
+    "@types/nodemailer": "8.0.2"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.7"
+  }
+}
