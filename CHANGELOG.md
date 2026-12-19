@@ -1,0 +1,42 @@
+# Changelog
+
+## 0.1.4 — 2026-12-19 · open source
+
+- Huddle is a general product; the organisation is configuration (`NEXT_PUBLIC_HUDDLE_ORG_NAME`), with Zenith School of AI as the bundled demo campus. Mail templates take the organisation name.
+- Licences: code MIT, Zenith art CC BY 4.0, vendored React Bits keeps MIT + Commons Clause. Added `SECURITY.md`.
+
+## 0.1.3 — 2026-12-19 · local services, database layer
+
+- Local services run on **OrbStack** (`pnpm infra:up`): MongoDB 8.2 replica set `rs0`, Redis 8.4, Mailpit, and **SeaweedFS 4.05** for S3 (MinIO no longer publishes community images). All loopback only, all credentials synthetic.
+- Compose MongoDB listens on **27027** inside and outside the container, so it never collides with a Homebrew `mongod` on 27017 and the replica-set address works from both sides.
+- `@huddle/data/mongo`: `connect`, idempotent `migrate` (never drops; `pnpm db:migrate`), and repositories: users (normalized unique email), identities (no merge), memberships (one per workspace), transactional suspension (status + epoch bump + session revocation + audit), hashed sessions with idle and absolute expiry and epoch checks, atomic single-use tokens (newer token retires older), invitations bound to a verified matching email.
+- `pnpm test:int`: 9 integration tests on a throwaway database per run.
+- **`@huddle/mail`**: Cloudflare Email Sending REST adapter (production, sender must be on `mail.getpier.dev`), Mailpit SMTP adapter (development only), fail-closed selection from env, provider errors mapped to retryable / not, token never in messages. Templates for email verification, password reset and invitations (one button, link also as text, no images or tracking). 15 unit tests (Cloudflare mocked) and a real delivery check through Mailpit.
+
+## 0.1.2 — 2026-12-19 · dark mode, Milestone 2 foundations
+
+- **Dark mode**: night tokens (surfaces step up in lightness; `--accent` lightened to `#8aa2ff` for AA text on dark paper; `--accent-fill` keeps button fills at `#3b63f0` with white text). Follows the system until the person picks; the choice persists; a boot script in `<head>` sets the class before first paint, so no flash.
+- **Night campus**: in dark mode the Pixi world gets a multiply dusk shade, additive lamp halos and ground pools on all 40 lanterns, a warm soft-edged wash inside every room (lights on), and a small light that follows you. Minimap and room thumbnails dim to match.
+- **Squiggle wipe** (`lib/theme-wipe.ts`): switching theme sends three bands up from the bottom (Zenith blue, soft blue, then the new paper), each clipped by a wavy polygon on a 4 px staircase that wriggles as it climbs; the theme flips once the paper covers the screen, then the cover fades in 250 ms. Instant under reduced motion; double clicks are ignored while it runs.
+- Theme toggles: dock button, palette command, arrival page (top right). Arrival Grainient, ShinyText and ClickSpark use night colours; the art dims to dusk.
+- **`@huddle/data`**: documents (workspaces, users, identities, memberships, invitations, sessions, one-time tokens, avatar configs, audit), role capabilities with `can` / `canManage` (suspended members can do nothing, no self-management, last owner kept, no granting at or above your own role), MongoDB index specs (unique provider+subject, unique workspace+user, TTL expiry). 10 tests.
+- **`@huddle/auth`**: password policy (12–128 characters, length over composition, common and email-name rejection), Argon2id at 19 MiB / t=2 / p=1 with constant-time failure for OAuth-only accounts, 256-bit tokens stored only as SHA-256, single-use and expiry checks, email normalization and domain allow-list, fixed-window rate limits with a pluggable store. 11 tests.
+
+## 0.1.1 — 2026-12-19 · feel pass, arrival page, Milestone 2 start
+
+- **Sound**: synthesized WebAudio cues (`apps/web/lib/sfx.ts`), no audio files. Cues: tap, open/close, switch, marker, footsteps on contact frames, sit/stand, room enter/leave, arrival chime, error, zoom. Silent until the first gesture; mute (dock button, palette) and footsteps switch persist per browser; per-sound rate limits.
+- **World motion**: eased zoom between steps, intro camera settle on load, avatar fade-in, footstep dust, sit/stand squash, marker pop with pin and refusal shake, arrival ripple. All skipped under reduced motion.
+- **HUD motion**: room title card on entry, capacity pill pop, zoom value text swap, icon swap on the sound toggle, rotating tips with a walking avatar on the loading screen.
+- **Motion tokens** realigned to the transitions.dev scale: surface curve `cubic-bezier(0.22, 1, 0.36, 1)`, `ease-in-out` for swaps, bounce `(0.34, 1.36, 0.64, 1)` for entrances only; places panel closes at 350 ms (was 150), toasts close at 350 ms, panel reveal gains a 2 px blur, stagger capped at 6 items × 40 ms.
+- Removed the "Zenith School of AI" eyebrow and the sparkle mark from the place pill, the "Huddle" kicker on the arrival page; no eyebrow on the room card.
+- **Arrival page** rebuilt with vendored ReactBits (unedited, restyled from outside): Grainient sky panel, BlurText title, RotatingText line, Magnet CTA, ShinyText note, ClickSpark feedback, CountUp stats (rooms, seats, focus pods) read from the map manifest as a plain row under the button: no card backgrounds, no pointer-following spotlight (SpotlightCard removed). Pixel students walk the gate paths over a slightly tilted campus card and pop speech bubbles.
+- **Milestone 2**: `docker-compose.yml` (MongoDB replica set, Redis, Mailpit, MinIO; health checks; loopback only), `pnpm infra:up` / `infra:down`, local service variables in `.env.example`.
+
+## 0.1.0 — 2026-12-18 · Milestone 1: explorable campus
+
+- pnpm workspace: `apps/web`, `packages/world-core`, `packages/campus-map`, `packages/ui`, `tools/map-pipeline`.
+- Reproducible asset pipeline with source checksums, composite verification against `zenith.png`, chunks, y-sorted outdoor sprites, 637 furniture occluder masks, authored 4 px collision, zones, thresholds, 465 seats (420 capacity-defined), landmarks, minimap and thumbnails. Map version `zenith-3.1-fd812268e4`.
+- Sign revision: Leighton → **LeCun**, Bencho → **Bengio** (display and signs; IDs unchanged), rendered pixel-compatible with the original plaques.
+- `world-core`: deterministic movement with normalized diagonals and sub-stepped wall sliding, A* with component labels and safe snapping, zones, seat and stand-up helpers, path walker used by tests and the audit.
+- Route audit: 11/11 entrances round trip from the gate, 465/465 seats reachable with a stand-up spot, gate arch passable.
+- Web client: PixiJS world, smooth pixel-aligned camera, WASD/arrows, click and tap to walk, click a chair to sit, touch joystick, zoom, recenter, collapsible minimap, command palette, places list (screen-reader alternative), seat prompt, destination marker with failure reasons, F-key developer overlay, loading/error/reload states, map-version reload guard, labelled development identity that fails closed in production.
