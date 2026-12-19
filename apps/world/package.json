@@ -1,0 +1,28 @@
+{
+  "name": "@huddle/world",
+  "private": true,
+  "type": "module",
+  "description": "Authoritative world server: presence, movement checks, seats and room calls over Socket.IO.",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@huddle/protocol": "workspace:*",
+    "@huddle/world-core": "workspace:*",
+    "@huddle/campus-map": "workspace:*",
+    "@socket.io/redis-adapter": "8.3.0",
+    "livekit-server-sdk": "2.20.2",
+    "redis": "6.4.0",
+    "socket.io": "4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "4.8.4",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "@types/node": "24.19.5"
+  }
+}
