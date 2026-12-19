@@ -1,0 +1,71 @@
+# Local development services for Huddle (Milestone 2+). Every credential here is a
+# synthetic development value; nothing is exposed beyond 127.0.0.1.
+#   pnpm infra:up     start and wait for health
+#   pnpm infra:down   stop (volumes kept)
+name: huddle
+
+services:
+  mongo:
+    image: mongo:8.2
+    # port 27027, not 27017: a Homebrew mongod commonly holds 27017 on developer Macs.
+    # The replica-set member address must work inside the container and on the host, so both use 27027.
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27027", "--quiet"]
+    ports: ["127.0.0.1:27027:27027"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      # initiates the single-node replica set on first boot, then reports PRIMARY
+      test:
+        - CMD
+        - mongosh
+        - --port
+        - "27027"
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27027' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 5s
+
+  redis:
+    image: redis:8.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Mail sink: every email the app sends locally lands here, never on the internet.
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Private object storage for avatars and attachments (S3 API). SeaweedFS (Apache-2.0);
+  # MinIO stopped publishing community images. Dev credentials come from s3.dev.json.
+  s3:
+    image: chrislusf/seaweedfs:4.05
+    command: ["server", "-s3", "-s3.port=9000", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data", "-ip.bind=0.0.0.0"]
+    ports: ["127.0.0.1:9000:9000"]
+    volumes:
+      - s3-data:/data
+      - ./infra/s3.dev.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/status || wget -q -S -O /dev/null http://127.0.0.1:9000/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  mongo-data:
+  s3-data:

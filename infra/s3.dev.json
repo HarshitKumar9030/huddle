@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "huddle-dev",
+      "credentials": [{ "accessKey": "huddle-dev", "secretKey": "huddle-dev-only-password" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
