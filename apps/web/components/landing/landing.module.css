@@ -1215,14 +1215,9 @@
   align-items: start;
   padding-top: 44px;
 }
-.question {
-  border-radius: 20px;
-  background: var(--paper-2);
-  padding: 0 20px;
-  transition: background-color var(--duration-swap) var(--ease-out);
-}
-.question + .question {
-  margin-top: 8px;
+.question button:focus-visible {
+  outline: none;
+  color: var(--blue);
 }
 .question button {
   cursor: pointer;
