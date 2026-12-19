@@ -65,6 +65,8 @@ function loadYouTube(): Promise<YTNamespace> {
 export interface PlayerProps {
   music: Music
   playing: boolean
+  /** Spotify only: whether the embed is actually playing on this device */
+  onActive?: (on: boolean) => void
   /** server clock minus this device's clock */
   offset: number
   onMeta: (m: Omit<MusicMeta, 'room'>) => void
@@ -204,11 +206,11 @@ function loadSpotify(): Promise<SpotifyAPI> {
  * Spotify embeds can't start themselves, so the person presses play. A single track or episode
  * then jumps to where the room's clock is; albums and playlists start from the top.
  */
-function SpotifyRoomPlayer({ music, playing, offset }: PlayerProps) {
+function SpotifyRoomPlayer({ music, playing, offset, onActive }: PlayerProps) {
   const host = useRef<HTMLDivElement>(null)
   const ctl = useRef<SpotifyController | null>(null)
-  const live = useRef({ music, playing, offset })
-  live.current = { music, playing, offset }
+  const live = useRef({ music, playing, offset, onActive })
+  live.current = { music, playing, offset, onActive }
   const item = music.items[0]!
   const single = item.kind === 'track' || item.kind === 'episode'
 
@@ -223,6 +225,7 @@ function SpotifyRoomPlayer({ music, playing, offset }: PlayerProps) {
         if (dead) { c.destroy(); return }
         ctl.current = c
         c.addListener('playback_update', ({ data }) => {
+          live.current.onActive?.(!data.isPaused)
           if (data.isPaused) { synced = false; return }
           if (!live.current.playing) { c.pause(); return }
           if (!single || synced || data.duration <= 0) return
@@ -232,7 +235,7 @@ function SpotifyRoomPlayer({ music, playing, offset }: PlayerProps) {
         })
       })
     }).catch(() => {})
-    return () => { dead = true; ctl.current?.destroy(); ctl.current = null; el.remove() }
+    return () => { dead = true; live.current.onActive?.(false); ctl.current?.destroy(); ctl.current = null; el.remove() }
   }, [item, single])
 
   useEffect(() => { if (!playing) ctl.current?.pause() }, [playing])

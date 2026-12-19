@@ -184,7 +184,8 @@ export function RoomMusic({ store, canEdit, onEdit, onMeta }: { store: S; canEdi
   const meeting = useStore(store, (s) => !!s.inCall || !!s.listening)
   const muted = useMuted()
   const [title, setTitle] = useState<string | null>(null)
-  useEffect(() => setTitle(null), [music?.setAt])
+  const [spOn, setSpOn] = useState(false)
+  useEffect(() => { setTitle(null); setSpOn(false) }, [music?.setAt])
   const playing = !!music && !off && !meeting && !muted
   const show = !!roomId && (!!music || canEdit)
   const spotify = music?.items[0]?.provider === 'spotify'
@@ -194,7 +195,7 @@ export function RoomMusic({ store, canEdit, onEdit, onMeta }: { store: S; canEdi
     : meeting ? 'Paused for the meeting'
     : muted ? 'Sound is off'
     : off ? 'Off on this device'
-    : spotify ? 'Press play to join in'
+    : spotify ? (!spOn ? 'Press play to join in' : music.items[0]!.kind === 'track' || music.items[0]!.kind === 'episode' ? 'Spotify · in time with the room' : 'Spotify · playing')
     : queued ? `${source} · ${music.items.length} in the queue` : `${source} · in time with the room`
   return (
     <div className="hud music-wrap">
@@ -208,11 +209,11 @@ export function RoomMusic({ store, canEdit, onEdit, onMeta }: { store: S; canEdi
             animate={{ opacity: 1, y: 0, transition: { duration: DUR.open, ease: EASE.smoothOut } }}
             exit={{ opacity: 0, y: DIST.swap, transition: { duration: DUR.close, ease: EASE.smoothOut } }}
           >
-            {music && roomId && <RoomMusicPlayer music={music} playing={playing} offset={offset} onMeta={(m) => onMeta({ room: roomId, ...m })} onTitle={setTitle} />}
+            {music && roomId && <RoomMusicPlayer music={music} playing={playing} offset={offset} onMeta={(m) => onMeta({ room: roomId, ...m })} onTitle={setTitle} onActive={setSpOn} />}
             <div className="music-row">
               <span className="music-logo" data-on={playing || undefined} data-provider={music?.items[0]?.provider}>
                 {music ? <Logo provider={music.items[0]!.provider} size={22} /> : <Music2 size={18} aria-hidden="true" />}
-                {playing && !spotify && <span className="music-eq speak-bars" aria-hidden="true"><i /><i /><i /></span>}
+                {playing && (!spotify || spOn) && <span className="music-eq speak-bars" aria-hidden="true"><i /><i /><i /></span>}
               </span>
               <span className="music-text">
                 <AnimatePresence mode="popLayout" initial={false}>
