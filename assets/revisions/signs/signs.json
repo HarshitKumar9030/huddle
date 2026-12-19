@@ -1,0 +1,23 @@
+{
+ "renderer": "Pillow 13.0.0 load_default(18)",
+ "patches": [
+  {
+   "room": "Leighton",
+   "text": "LeCun",
+   "file": "leighton.png",
+   "left": 682,
+   "top": 140,
+   "width": 188,
+   "height": 37
+  },
+  {
+   "room": "Bencho",
+   "text": "Bengio",
+   "file": "bencho.png",
+   "left": 1954,
+   "top": 140,
+   "width": 188,
+   "height": 37
+  }
+ ]
+}

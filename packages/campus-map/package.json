@@ -1,0 +1,7 @@
+{
+  "name": "@huddle/campus-map",
+  "private": true,
+  "type": "module",
+  "description": "Generated, versioned campus map data. Do not edit: run pnpm assets.",
+  "exports": { "./campus.map.json": "./generated/campus.map.json" }
+}
