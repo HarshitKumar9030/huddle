@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 — 2026-12-19 · live campus, start seats, room calls
+
+- **World server** (`apps/world`, Socket.IO): one authority for position, room, seats, spawn and calls. The browser proposes; the server checks speed and walls and corrects. Movement fans out at 10 Hz; a reconnect within a minute resumes where you were; a newer tab replaces an older one. Positions are kept in memory only, never recorded.
+- **Entry ticket**: the web server signs a two-minute HMAC ticket; the world server trusts nothing else about who you are. Development guests (one per browser, synthetic names) are refused in production.
+- **Start seat**: sit anywhere and choose *Start here next time*. If the seat is taken when you arrive, you start at the nearest free seat in the same room, then anywhere on campus, and you are told why. The profile menu shows your start seat and can reset it.
+- **Other people**: avatars, name tags and seats appear live; occupied seats can't be taken; the room chip counts the real number of people.
+- **Room calls** (LiveKit): *Start a call* in any room; people in the room see who is on it and *Join*. Tiles show avatar or camera, speaking bars and screen share. Mic and camera are off until clicked. Media grants last ten minutes and are only issued to someone standing in that room; walking out takes you off the call on the server and in LiveKit.
+- Local LiveKit in development mode added to compose. New variables in `.env.example`.
+
 ## 0.1.5 — 2026-12-19 · campus polish
 
 - Dock: Places and Map are one switch with a sliding pill; the side slot hands off between the list and the map with motion instead of snapping. Sound no longer looks like a selected tab.

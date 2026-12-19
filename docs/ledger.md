@@ -51,3 +51,6 @@
 - Auth is **credential only** (email + password) for now; Google sign-in is out of scope until the owner asks.
 - Chat must be **real time**, not polled: a WebSocket service (Socket.IO with the Redis adapter, already in compose) fans messages out the moment they are stored.
 - Meetings follow a Gather-like model; the owner will share reference screenshots before Milestone 4 work starts.
+- **Calls are per room** (owner, 2026-12-19): anyone in a room can start its call or join a running one; leaving the room leaves the call. The world server decides membership, LiveKit carries the media.
+- **Start seat** is a preference kept in the browser (`localStorage`) until accounts exist; the server always decides the actual spawn and falls back to the nearest free seat in the same room.
+- Release-age policy kept: `livekit-server-sdk` pinned to 2.20.2 instead of excusing a day-old 2.21.0.

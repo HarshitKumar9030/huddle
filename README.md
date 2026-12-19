@@ -22,13 +22,15 @@ cp .env.example .env.local
 pnpm infra:up
 ```
 
-That starts MongoDB (replica set, port 27027), Redis, Mailpit (catches all mail at http://localhost:8025) and S3-compatible storage, all bound to localhost with throwaway credentials.
+That starts MongoDB (replica set, port 27027), Redis, Mailpit (catches all mail at http://localhost:8025), S3-compatible storage and a LiveKit media server in development mode, all bound to localhost with throwaway credentials.
 
 ```bash
 pnpm dev
 ```
 
-Open http://localhost:3100 and choose **Enter campus**. You enter with a visibly labelled *development identity*; it is impossible to enable in a production build, where `/campus` shows a sign-in-required state instead.
+That runs the web app (port 3100) and the world server (port 3101). Open http://localhost:3100 and choose **Enter campus**. Each browser gets its own synthetic *development guest* (for example "Curious Otter"), so two browsers, or a normal and a private window, are two people who can see each other. Development guests are impossible to enable in a production build, where `/campus` shows a sign-in-required state instead.
+
+Sit at a seat and choose **Start here next time** to enter at that seat; if someone is in it, you start at the nearest free seat in the same room. In any room, **Start a call** opens a call for that room, and anyone who walks in sees **Join**. The microphone and camera stay off until you turn them on, and leaving the room leaves the call.
 
 Controls: `WASD` / arrows walk · click or tap to walk · click a chair to sit · `E` sit/stand · `/` or `⌘K` search · `P` places list · `C` recenter · `+`/`−` zoom · `M` minimap · `F` developer overlay · `?` shortcuts · `Esc` closes the top surface.
 
@@ -36,7 +38,7 @@ Controls: `WASD` / arrows walk · click or tap to walk · click a chair to sit �
 
 ```bash
 pnpm assets:check      # map outputs match the vendored sources
-pnpm test              # unit tests (world-core, data, auth, mail)
+pnpm test              # unit tests (world-core, protocol, world server, data, auth, mail)
 pnpm test:int          # integration tests against the local services
 pnpm routes            # route audit: 11 entrances round trip, every seat
 pnpm typecheck
@@ -48,6 +50,8 @@ pnpm --filter @huddle/web e2e   # Playwright: Chromium, Firefox, WebKit
 | Path | What |
 |---|---|
 | `apps/web` | Next.js App Router UI. PixiJS world on the client, overlays in accessible React DOM. |
+| `apps/world` | Socket.IO world server: the single authority for who is where, seats, spawn and room calls; issues LiveKit grants. |
+| `packages/protocol` | Versioned, runtime-validated world messages and the signed entry ticket. |
 | `packages/world-core` | Deterministic movement, collision, zones, seats, A* pathfinding, route audit. No browser deps. |
 | `packages/campus-map` | Generated, versioned map manifest (do not edit). |
 | `packages/ui` | Design tokens (CSS) and motion tokens. |
@@ -59,7 +63,7 @@ pnpm --filter @huddle/web e2e   # Playwright: Chromium, Firefox, WebKit
 | `assets/revisions` | Owner-approved revisions to source art (room signs). |
 | `docs` | Ledger, architecture, asset notes, reports. |
 
-Planned and not yet present: `apps/world` (Socket.IO authority), `apps/worker`, `packages/protocol`. See [docs/architecture.md](docs/architecture.md).
+Planned and not yet present: `apps/worker`. See [docs/architecture.md](docs/architecture.md).
 
 ## Rebuilding the map
 
