@@ -4,9 +4,11 @@ import { createServer, type Server as HttpServer } from 'node:http'
 import { Server, type Socket } from 'socket.io'
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk'
 import { loadCampus, type CampusManifest } from '@huddle/world-core'
-import { Hello, Move, SeatClaim, livekitRoomName, type ClientEvents, type ServerEvents, type PeerMove, type CallGrant, type CallState } from '@huddle/protocol'
+import { randomUUID } from 'node:crypto'
+import { Hello, Move, SeatClaim, CallStart, CallInvite, MusicSet, ChatSend, ProfileRefresh, livekitRoomName, type ClientEvents, type ServerEvents, type PeerMove, type CallGrant, type CallState, type ChatMessage } from '@huddle/protocol'
 import { verifyTicket, ticketSecretFromEnv } from '@huddle/protocol/ticket'
 import { WorldState, type Identity } from './state.ts'
+import { memoryMusicStore, mongoMusicStore, type MusicStore } from './music-store.ts'
 
 export interface WorldConfig {
   production: boolean
@@ -14,6 +16,7 @@ export interface WorldConfig {
   ticketSecret: string
   livekit: { apiUrl: string; publicUrl: string; key: string; secret: string } | null
   redisUrl: string | null
+  mongoUri: string | null
 }
 
 /** Fail closed: production needs a real ticket secret and real media credentials, and refuses dev identities. */
@@ -28,6 +31,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     ticketSecret: ticketSecretFromEnv(env),
     livekit: key && secret && publicUrl ? { apiUrl: env.LIVEKIT_API_URL ?? publicUrl.replace(/^ws/, 'http'), publicUrl, key, secret } : null,
     redisUrl: env.REDIS_URL ?? null,
+    mongoUri: env.MONGODB_URI ?? null,
   }
 }
 
@@ -36,13 +40,13 @@ export function loadManifest(): CampusManifest {
   return JSON.parse(readFileSync(fileURLToPath(url), 'utf8')) as CampusManifest
 }
 
-type S = Socket<ClientEvents, ServerEvents, Record<string, never>, { who: Identity; ready: boolean; moves: number[] }>
+type S = Socket<ClientEvents, ServerEvents, Record<string, never>, { who: Identity; ready: boolean; moves: number[]; chats: number[] }>
 
 const log = (msg: string, extra: Record<string, unknown> = {}) =>
   // ids and room names only: never positions history, tickets or tokens
   console.log(JSON.stringify({ t: new Date().toISOString(), msg, ...extra }))
 
-export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: CampusManifest; now?: () => number } = {}) {
+export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: CampusManifest; now?: () => number; music?: MusicStore } = {}) {
   const manifest = opts.manifest ?? loadManifest()
   const state = new WorldState(loadCampus(manifest), opts.now)
   const http: HttpServer = createServer((req, res) => {
@@ -56,6 +60,7 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
     pingTimeout: 8_000,
   })
   const rooms = cfg.livekit ? new RoomServiceClient(cfg.livekit.apiUrl, cfg.livekit.key, cfg.livekit.secret) : null
+  let musicStore: MusicStore = opts.music ?? memoryMusicStore()
   const sockets = new Map<string, S>()
   const dirty = new Set<string>()
 
@@ -65,16 +70,17 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
     const claims = typeof raw === 'string' ? verifyTicket(raw, cfg.ticketSecret) : null
     if (!claims) return next(new Error('unauthorized'))
     if (cfg.production && claims.kind === 'dev') return next(new Error('unauthorized'))
-    ;(socket as S).data = { who: { id: claims.sub, name: claims.name, avatar: claims.avatar, dev: claims.kind === 'dev' }, ready: false, moves: [] }
+    ;(socket as S).data = { who: { id: claims.sub, name: claims.name, avatar: claims.avatar, dev: claims.kind === 'dev', role: claims.role }, ready: false, moves: [], chats: [] }
     next()
   })
 
-  const grant = async (id: string, name: string, room: string): Promise<CallGrant> => {
+  // listeners get a grant that can only receive; they never appear as a tile
+  const grant = async (id: string, name: string, room: string, listen = false): Promise<CallGrant> => {
     if (!cfg.livekit) throw new Error('media not configured')
     const livekitRoom = livekitRoomName(manifest.version, room)
     const at = new AccessToken(cfg.livekit.key, cfg.livekit.secret, { identity: id, name, ttl: '10m' })
-    at.addGrant({ room: livekitRoom, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false })
-    return { url: cfg.livekit.publicUrl, token: await at.toJwt(), room, livekitRoom }
+    at.addGrant({ room: livekitRoom, roomJoin: true, canPublish: !listen, canSubscribe: true, canPublishData: false, hidden: listen })
+    return { url: cfg.livekit.publicUrl, token: await at.toJwt(), room, livekitRoom, listen }
   }
 
   // leaving a call on the server also removes the person from the media room, so a stale client cannot stay in
@@ -82,7 +88,19 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
     rooms?.removeParticipant(livekitRoomName(manifest.version, room), id).catch(() => { /* already gone */ })
   }
   const emitCall = (c: { room: string; state: CallState | null } | null) => {
-    if (c) io.to('world').emit('call', { room: c.room, state: c.state })
+    if (!c) return
+    io.to('world').emit('call', { room: c.room, state: c.state })
+    // the meeting ended: nobody is listening to it any more
+    if (!c.state) for (const m of state.members.values()) if (m.listening === c.room) { m.listening = null; dropFromMedia(c.room, m.id) }
+  }
+  // socket.io rooms mirror where people are, for room chat and call chat
+  const placeIn = (socket: S, room: string | null) => {
+    for (const r of socket.rooms) if (r.startsWith('room:')) void socket.leave(r)
+    if (room) void socket.join(`room:${room}`)
+  }
+  const callRoom = (socket: S, room: string | null) => {
+    for (const r of socket.rooms) if (r.startsWith('call:')) void socket.leave(r)
+    if (room) void socket.join(`call:${room}`)
   }
 
   io.on('connection', (raw) => {
@@ -105,7 +123,9 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       sockets.set(who.id, socket)
       socket.data.ready = true
       socket.join('world')
-      ack({ ok: true, welcome: { you: member, peers: state.peers(who.id), seats: Object.fromEntries(state.seats), calls: [...state.calls.values()], spawn } })
+      placeIn(socket, member.room)
+      callRoom(socket, null)
+      ack({ ok: true, welcome: { you: member, peers: state.peers(who.id), seats: Object.fromEntries(state.seats), calls: [...state.calls.values()], music: Object.fromEntries(state.music), spawn } })
       socket.broadcast.to('world').emit('peer:join', member)
       if (spawn.seat) socket.broadcast.to('world').emit('seat', { seat: spawn.seat, by: who.id })
       log('join', { user: who.id, dev: who.dev, people: state.members.size })
@@ -127,12 +147,20 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       if (r.roomChanged) {
         const me = state.peer(who.id)
         io.to('world').emit('peer:update', { id: me.id, seat: me.seat, room: me.room })
+        placeIn(socket, me.room)
         const inCall = state.callOf(who.id)
         if (inCall && inCall !== r.roomChanged.to) {
           const c = state.leaveCall(who.id)
           emitCall(c)
           dropFromMedia(inCall, who.id)
+          callRoom(socket, null)
           socket.emit('call:removed', { room: inCall, reason: 'left-room' })
+        }
+        const heard = state.listeningOf(who.id)
+        if (heard && heard !== r.roomChanged.to) {
+          state.stopListening(who.id)
+          dropFromMedia(heard, who.id)
+          socket.emit('call:removed', { room: heard, reason: 'stopped-listening' })
         }
       }
     })
@@ -156,13 +184,15 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       if (s) io.to('world').emit('seat', { seat: s, by: null })
     })
 
-    const callAck = (start: boolean) => async (ack: (r: { ok: true; grant: CallGrant } | { ok: false; reason: string }) => void) => {
+    type GrantAck = (r: { ok: true; grant: CallGrant } | { ok: false; reason: string }) => void
+    const callAck = async (ack: GrantAck, start: CallStart | null) => {
       if (typeof ack !== 'function' || !socket.data.ready) return
       if (!cfg.livekit) return ack({ ok: false, reason: 'Calls are not set up on this server yet.' })
-      const r = start ? state.startCall(who.id) : state.joinCall(who.id)
+      const r = start ? state.startCall(who.id, start) : state.joinCall(who.id)
       if (!r.ok) return ack(r)
       try {
         ack({ ok: true, grant: await grant(who.id, who.name, r.call.room) })
+        callRoom(socket, r.call.room)
         io.to('world').emit('call', { room: r.call.room, state: r.call })
         log(start ? 'call-start' : 'call-join', { user: who.id, room: r.call.room, people: r.call.participants.length })
       } catch {
@@ -170,13 +200,84 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
         ack({ ok: false, reason: 'Could not reach the call service. Try again.' })
       }
     }
-    socket.on('call:start', callAck(true))
-    socket.on('call:join', callAck(false))
+    socket.on('call:start', (c, ack) => {
+      const p = CallStart.safeParse(c)
+      if (!p.success) { if (typeof ack === 'function') ack({ ok: false, reason: 'bad-request' }); return }
+      void callAck(ack, p.data)
+    })
+    socket.on('call:join', (ack) => { void callAck(ack, null) })
+    socket.on('call:listen', async (ack) => {
+      if (typeof ack !== 'function' || !socket.data.ready) return
+      if (!cfg.livekit) return ack({ ok: false, reason: 'no-media' })
+      const r = state.listen(who.id)
+      if (!r.ok) return ack(r)
+      try { ack({ ok: true, grant: await grant(who.id, who.name, r.call.room, true) }) }
+      catch { state.stopListening(who.id); ack({ ok: false, reason: 'no-media' }) }
+    })
+    socket.on('call:invite', (c, ack) => {
+      if (typeof ack !== 'function' || !socket.data.ready) return
+      const p = CallInvite.safeParse(c)
+      if (!p.success) return ack({ ok: false, reason: 'bad-request' })
+      const r = state.invite(who.id, p.data.ids)
+      if (!r.ok) return ack(r)
+      ack({ ok: true })
+      io.to('world').emit('call', { room: r.call.room, state: r.call })
+    })
     socket.on('call:leave', () => {
       const room = state.callOf(who.id)
       const c = state.leaveCall(who.id)
       emitCall(c)
+      callRoom(socket, null)
       if (room) dropFromMedia(room, who.id)
+    })
+
+    socket.on('music:set', async (m, ack) => {
+      if (typeof ack !== 'function' || !socket.data.ready) return
+      const p = MusicSet.safeParse(m)
+      if (!p.success) return ack({ ok: false, reason: 'bad-request' })
+      const r = state.setMusic(who.id, p.data.room, p.data.url)
+      if (!r.ok) return ack(r)
+      try { await musicStore.save(p.data.room, r.music) } catch { log('music-save-failed', { room: p.data.room }) }
+      ack(r)
+      io.to('world').emit('music', { room: p.data.room, music: r.music })
+      log('music-set', { user: who.id, room: p.data.room, provider: r.music?.provider ?? null })
+    })
+
+    // chat is delivered live and not stored yet; at most 5 messages in 5 seconds
+    socket.on('chat:send', (m, ack) => {
+      if (typeof ack !== 'function' || !socket.data.ready) return
+      const now = Date.now()
+      socket.data.chats = socket.data.chats.filter((t) => now - t < 5000)
+      if (socket.data.chats.length >= 5) return ack({ ok: false, reason: 'You are sending messages too fast. Wait a moment.' })
+      const p = ChatSend.safeParse(m)
+      if (!p.success) return ack({ ok: false, reason: 'Messages are 1 to 500 characters.' })
+      const me = state.members.get(who.id)
+      if (!me) return ack({ ok: false, reason: 'not-joined' })
+      const room = p.data.channel === 'room' ? me.room : p.data.channel === 'call' ? me.call : null
+      if (p.data.channel !== 'everyone' && !room) return ack({ ok: false, reason: p.data.channel === 'call' ? 'Join the call to chat in it.' : 'Walk into a room to chat with the people in it.' })
+      socket.data.chats.push(now)
+      const message: ChatMessage = { id: randomUUID(), channel: p.data.channel, room, from: { id: me.id, name: me.name, avatar: me.avatar, role: me.role }, text: p.data.text, at: now }
+      ack({ ok: true, message })
+      const target = p.data.channel === 'everyone' ? 'world' : p.data.channel === 'room' ? `room:${room}` : `call:${room}`
+      socket.to(target).emit('chat', message)
+    })
+
+    // a fresh ticket after a profile edit or role change; it must be for the same person
+    socket.on('profile:refresh', (b, ack) => {
+      if (typeof ack !== 'function' || !socket.data.ready) return
+      const p = ProfileRefresh.safeParse(b)
+      const claims = p.success ? verifyTicket(p.data.ticket, cfg.ticketSecret) : null
+      if (!claims || claims.sub !== who.id || (cfg.production && claims.kind === 'dev')) return ack({ ok: false, reason: 'unauthorized' })
+      who.name = claims.name
+      who.avatar = claims.avatar
+      who.role = claims.role
+      const you = state.updateProfile(who.id, { name: claims.name, avatar: claims.avatar, role: claims.role })
+      if (!you) return ack({ ok: false, reason: 'not-joined' })
+      ack({ ok: true, you })
+      socket.broadcast.to('world').emit('peer:profile', { id: you.id, name: you.name, avatar: you.avatar, role: you.role })
+      const room = state.callOf(who.id)
+      const call = room ? state.calls.get(room) : undefined
+      if (call) io.to('world').emit('call', { room: call.room, state: call })
     })
 
     socket.on('disconnect', () => {
@@ -184,6 +285,8 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       if (sockets.get(who.id) !== socket) return
       sockets.delete(who.id)
       const room = state.callOf(who.id)
+      const heard = state.listeningOf(who.id)
+      if (heard) dropFromMedia(heard, who.id)
       const { seat, call } = state.leave(who.id)
       dirty.delete(who.id)
       io.to('world').emit('peer:leave', { id: who.id })
@@ -209,6 +312,13 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
   return {
     io, http, state,
     async listen(port = opts.port ?? 3101) {
+      if (!opts.music) {
+        if (cfg.mongoUri) {
+          try { musicStore = await mongoMusicStore(cfg.mongoUri, manifest.version.split('-')[0]!) }
+          catch { if (cfg.production) throw new Error('MongoDB is required in production.'); log('music-store', { on: false, note: 'MongoDB unreachable; room music kept in memory' }) }
+        } else if (cfg.production) throw new Error('MONGODB_URI must be set in production.')
+      }
+      for (const [room, m] of await musicStore.load()) state.music.set(room, m)
       if (cfg.redisUrl) {
         try {
           const { createClient } = await import('redis')
@@ -227,6 +337,6 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       log('listening', { port, map: manifest.version, media: !!cfg.livekit })
       return (http.address() as { port: number }).port
     },
-    async close() { clearInterval(fan); io.close(); await new Promise((r) => http.close(r)) },
+    async close() { clearInterval(fan); io.close(); await new Promise((r) => http.close(r)); await musicStore.close() },
   }
 }

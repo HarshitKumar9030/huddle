@@ -229,6 +229,9 @@ importers:
       '@huddle/campus-map':
         specifier: workspace:*
         version: link:../../packages/campus-map
+      '@huddle/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@huddle/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

@@ -1,5 +1,5 @@
 import { footFits, findPath, roomAt, WALK_SPEED, type CampusMap, type SeatDef } from '@huddle/world-core'
-import type { Ack, CallState, Facing, Move, Peer, Spawn } from '@huddle/protocol'
+import { canStartPrivate, canSetMusic, parseMusicUrl, type Ack, type CallState, type Facing, type Move, type Music, type Peer, type Role, type Spawn } from '@huddle/protocol'
 
 /**
  * The authoritative world. Pure state and rules, no sockets: the server layer calls in and
@@ -7,12 +7,14 @@ import type { Ack, CallState, Facing, Move, Peer, Spawn } from '@huddle/protocol
  * membership, capacity) is decided here.
  */
 
-export interface Identity { id: string; name: string; avatar: number; dev: boolean }
+export interface Identity { id: string; name: string; avatar: number; dev: boolean; role: Role }
 
 interface Member extends Peer {
   lastAt: number
   seq: number
   call: string | null
+  /** the room whose meeting this person is listening to without joining */
+  listening: string | null
 }
 
 /** how far a seated person may be from a seat when claiming it (matches the client's reach) */
@@ -32,6 +34,8 @@ export class WorldState {
   readonly seats = new Map<string, string>()
   /** room id → call */
   readonly calls = new Map<string, CallState>()
+  /** room id → music (loaded from and saved to the store by the server layer) */
+  readonly music = new Map<string, Music>()
   private seatById = new Map<string, SeatDef>()
   /** where people were when they dropped, so a reconnect within a minute resumes there (memory only) */
   private recent = new Map<string, { x: number; y: number; facing: Facing; at: number }>()
@@ -52,7 +56,7 @@ export class WorldState {
     const m: Member = {
       ...who, x: spawn.x, y: spawn.y, facing: spawn.facing, moving: false,
       seat: spawn.seat, room: roomAt(this.map, spawn.x, spawn.y)?.id ?? null,
-      lastAt: this.now(), seq: 0, call: null,
+      lastAt: this.now(), seq: 0, call: null, listening: null,
     }
     this.members.set(who.id, m)
     if (spawn.seat) this.seats.set(spawn.seat, who.id)
@@ -84,6 +88,7 @@ export class WorldState {
     if (!m) return { seat: null, call: null }
     const seat = this.releaseSeat(id)
     const call = this.leaveCall(id)
+    m.listening = null
     this.members.delete(id)
     this.recent.set(id, { x: m.x, y: m.y, facing: m.facing, at: this.now() })
     for (const [k, v] of this.recent) if (this.now() - v.at > RESUME_MS) this.recent.delete(k)
@@ -92,7 +97,7 @@ export class WorldState {
 
   peer(m: Member | string): Peer {
     const x = typeof m === 'string' ? this.members.get(m)! : m
-    return { id: x.id, name: x.name, avatar: x.avatar, dev: x.dev, x: x.x, y: x.y, facing: x.facing, moving: x.moving, seat: x.seat, room: x.room }
+    return { id: x.id, name: x.name, avatar: x.avatar, dev: x.dev, role: x.role, x: x.x, y: x.y, facing: x.facing, moving: x.moving, seat: x.seat, room: x.room }
   }
   peers(except?: string): Peer[] { return [...this.members.values()].filter((m) => m.id !== except).map((m) => this.peer(m)) }
 
@@ -160,13 +165,15 @@ export class WorldState {
 
   // ---------- calls ----------
   /** start a call in the room you are standing in, or join it if one is already running */
-  startCall(id: string): Ack<{ call: CallState }> {
+  startCall(id: string, opts: { visibility: 'public' | 'private'; invite: string[] } = { visibility: 'public', invite: [] }): Ack<{ call: CallState }> {
     const m = this.members.get(id)
     if (!m) return { ok: false, reason: 'You are not on campus.' }
     if (!m.room) return { ok: false, reason: 'Calls happen inside rooms. Walk into one first.' }
     const existing = this.calls.get(m.room)
     if (existing) return this.joinCall(id)
-    const call: CallState = { room: m.room, startedBy: id, startedAt: this.now(), participants: [] }
+    if (opts.visibility === 'private' && !canStartPrivate(m.role)) return { ok: false, reason: 'Only admins and moderators can start a private meeting.' }
+    const invited = opts.visibility === 'private' ? [...new Set([id, ...opts.invite])].slice(0, 200) : []
+    const call: CallState = { room: m.room, startedBy: id, startedAt: this.now(), participants: [], visibility: opts.visibility, invited }
     this.calls.set(m.room, call)
     return this.joinCall(id)
   }
@@ -177,6 +184,7 @@ export class WorldState {
     if (!m.room) return { ok: false, reason: 'Calls happen inside rooms. Walk into one first.' }
     const call = this.calls.get(m.room)
     if (!call) return { ok: false, reason: 'There is no call in this room right now.' }
+    if (!this.mayHear(m, call)) return { ok: false, reason: 'This is a private meeting. Ask someone in it to invite you.' }
     if (m.call && m.call !== m.room) this.leaveCall(id)
     if (!call.participants.some((p) => p.id === id)) {
       const cap = this.map.roomsById.get(m.room)?.capacity
@@ -184,6 +192,7 @@ export class WorldState {
       call.participants.push({ id, name: m.name, avatar: m.avatar })
     }
     m.call = m.room
+    m.listening = null
     return { ok: true, call }
   }
 
@@ -201,4 +210,64 @@ export class WorldState {
   }
 
   callOf(id: string) { return this.members.get(id)?.call ?? null }
+
+  /** admins hear everything they are invited to like anyone else: private means invited, not senior */
+  private mayHear(m: Member, call: CallState) {
+    return call.visibility === 'public' || call.invited.includes(m.id)
+  }
+
+  /** hear the meeting in your room without joining: public meetings, or private ones you are invited to */
+  listen(id: string): Ack<{ call: CallState }> {
+    const m = this.members.get(id)
+    if (!m) return { ok: false, reason: 'not-joined' }
+    if (!m.room) return { ok: false, reason: 'not-in-room' }
+    const call = this.calls.get(m.room)
+    if (!call) return { ok: false, reason: 'no-call' }
+    if (!this.mayHear(m, call)) return { ok: false, reason: 'private' }
+    m.listening = m.room
+    return { ok: true, call }
+  }
+  listeningOf(id: string) { return this.members.get(id)?.listening ?? null }
+  stopListening(id: string): string | null {
+    const m = this.members.get(id)
+    const r = m?.listening ?? null
+    if (m) m.listening = null
+    return r
+  }
+
+  /** people on a private meeting can invite others; returns the new state */
+  invite(id: string, ids: string[]): Ack<{ call: CallState }> {
+    const m = this.members.get(id)
+    const room = m?.call
+    const call = room ? this.calls.get(room) : undefined
+    if (!m || !call) return { ok: false, reason: 'Join the meeting first.' }
+    if (call.visibility !== 'private') return { ok: false, reason: 'Anyone in the room can already hear this meeting.' }
+    call.invited = [...new Set([...call.invited, ...ids])].slice(0, 200)
+    return { ok: true, call }
+  }
+
+  /** a new ticket: name, avatar and role change, everything else stays */
+  updateProfile(id: string, p: { name: string; avatar: number; role: Role }): Peer | null {
+    const m = this.members.get(id)
+    if (!m) return null
+    m.name = p.name
+    m.avatar = p.avatar
+    m.role = p.role
+    for (const call of this.calls.values()) for (const x of call.participants) if (x.id === id) { x.name = p.name; x.avatar = p.avatar }
+    return this.peer(m)
+  }
+
+  /** room music: admins only, a known room, a YouTube or Spotify link (or null to stop) */
+  setMusic(id: string, room: string, url: string | null): Ack<{ music: Music | null }> {
+    const m = this.members.get(id)
+    if (!m) return { ok: false, reason: 'not-joined' }
+    if (!canSetMusic(m.role)) return { ok: false, reason: 'Only admins can choose room music.' }
+    if (!this.map.roomsById.has(room)) return { ok: false, reason: 'Unknown room.' }
+    if (url === null || url === '') { this.music.delete(room); return { ok: true, music: null } }
+    const parsed = parseMusicUrl(url)
+    if (!parsed) return { ok: false, reason: 'Paste a YouTube or Spotify link (a video, playlist, track, album or episode).' }
+    const music: Music = { ...parsed, setBy: id, setAt: this.now() }
+    this.music.set(room, music)
+    return { ok: true, music }
+  }
 }

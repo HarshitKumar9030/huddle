@@ -10,9 +10,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@huddle/campus-map": "workspace:*",
+    "@huddle/data": "workspace:*",
     "@huddle/protocol": "workspace:*",
     "@huddle/world-core": "workspace:*",
-    "@huddle/campus-map": "workspace:*",
     "@socket.io/redis-adapter": "8.3.0",
     "livekit-server-sdk": "2.20.2",
     "redis": "6.4.0",

@@ -4,7 +4,7 @@ import { WorldState } from '../src/state.ts'
 import { loadManifest } from '../src/server.ts'
 
 const map = loadCampus(loadManifest() as CampusManifest)
-const who = (id: string) => ({ id, name: id, avatar: 1, dev: true })
+const who = (id: string, role: 'admin' | 'moderator' | 'member' = 'member') => ({ id, name: id, avatar: 1, dev: true, role })
 const world = () => { let t = 1_000_000; const clock = { now: () => t, tick: (ms: number) => { t += ms } }; return { w: new WorldState(map, clock.now), clock } }
 
 describe('spawn', () => {
@@ -110,5 +110,60 @@ describe('calls', () => {
     w.join(who('b'), 'hinton:d001')
     w.startCall('a')
     expect(w.joinCall('b')).toMatchObject({ ok: false, reason: /no call in this room/ })
+  })
+})
+
+describe('private meetings, listening and music', () => {
+  const seatIn = (w: WorldState, id: string, seat: string, role: 'admin' | 'moderator' | 'member' = 'member') => w.join(who(id, role), seat)
+
+  it('only admins and moderators start private meetings; only invited people hear or join them', () => {
+    const { w } = world()
+    seatIn(w, 'student', 'leighton:d010')
+    seatIn(w, 'founder', 'leighton:d011', 'admin')
+    seatIn(w, 'staff', 'leighton:d012', 'moderator')
+    expect(w.startCall('student', { visibility: 'private', invite: [] })).toMatchObject({ ok: false })
+    const r = w.startCall('founder', { visibility: 'private', invite: ['staff'] })
+    expect(r.ok).toBe(true)
+    expect(w.listen('student')).toEqual({ ok: false, reason: 'private' })
+    expect(w.joinCall('student').ok).toBe(false)
+    expect(w.listen('staff').ok).toBe(true)
+    expect(w.invite('founder', ['student']).ok).toBe(true)
+    expect(w.listen('student').ok).toBe(true)
+  })
+
+  it('anyone in the room hears a public meeting; nobody outside it does', () => {
+    const { w } = world()
+    seatIn(w, 'a', 'leighton:d010')
+    seatIn(w, 'b', 'leighton:d011')
+    w.join(who('c'), null) // at the gate, outside every room
+    w.startCall('a')
+    expect(w.listen('b').ok).toBe(true)
+    expect(w.listeningOf('b')).toBe('leighton')
+    expect(w.listen('c')).toEqual({ ok: false, reason: 'not-in-room' })
+    // joining replaces listening
+    w.joinCall('b')
+    expect(w.listeningOf('b')).toBeNull()
+  })
+
+  it('only admins set room music, and only from YouTube or Spotify links', () => {
+    const { w } = world()
+    seatIn(w, 'mod', 'leighton:d010', 'moderator')
+    seatIn(w, 'admin', 'leighton:d011', 'admin')
+    expect(w.setMusic('mod', 'leighton', 'https://youtu.be/dQw4w9WgXcQ')).toEqual({ ok: false, reason: 'Only admins can choose room music.' })
+    expect(w.setMusic('admin', 'leighton', 'https://evil.example/x').ok).toBe(false)
+    expect(w.setMusic('admin', 'nowhere', 'https://youtu.be/dQw4w9WgXcQ').ok).toBe(false)
+    const r = w.setMusic('admin', 'leighton', 'https://youtu.be/dQw4w9WgXcQ')
+    expect(r).toMatchObject({ ok: true, music: { provider: 'youtube', kind: 'video', id: 'dQw4w9WgXcQ', setBy: 'admin' } })
+    expect(w.setMusic('admin', 'leighton', null)).toEqual({ ok: true, music: null })
+    expect(w.music.size).toBe(0)
+  })
+
+  it('a profile update renames the person everywhere, including on a call', () => {
+    const { w } = world()
+    seatIn(w, 'a', 'leighton:d010')
+    w.startCall('a')
+    w.updateProfile('a', { name: 'Ada', avatar: 7, role: 'member' })
+    expect(w.peer('a')).toMatchObject({ name: 'Ada', avatar: 7 })
+    expect(w.calls.get('leighton')!.participants[0]).toMatchObject({ name: 'Ada', avatar: 7 })
   })
 })

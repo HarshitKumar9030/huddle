@@ -6,7 +6,7 @@ import { startWorld, loadManifest } from '../src/server.ts'
 
 const SECRET = 's'.repeat(40)
 const manifest = loadManifest()
-const world = startWorld({ production: false, origin: '*', ticketSecret: SECRET, livekit: { apiUrl: 'http://127.0.0.1:1', publicUrl: 'ws://127.0.0.1:1', key: 'k', secret: 'x'.repeat(32) }, redisUrl: null }, { manifest })
+const world = startWorld({ production: false, origin: '*', ticketSecret: SECRET, livekit: { apiUrl: 'http://127.0.0.1:1', publicUrl: 'ws://127.0.0.1:1', key: 'k', secret: 'x'.repeat(32) }, redisUrl: null, mongoUri: null }, { manifest })
 let port = 0
 const clients: Socket[] = []
 
@@ -45,7 +45,7 @@ describe('world server', () => {
     const [a, b] = [clients[1]!, clients[2]!]
     const seen = new Promise<unknown>((r) => b.on('call', r))
     // the media server is unreachable in this test, but grants are signed locally
-    const started = await new Promise<{ ok: boolean; grant?: { livekitRoom: string; token: string } }>((r) => a.emit('call:start', r))
+    const started = await new Promise<{ ok: boolean; grant?: { livekitRoom: string; token: string } }>((r) => a.emit('call:start', { visibility: 'public', invite: [] }, r))
     expect(started.ok).toBe(true)
     expect(started.grant!.livekitRoom).toMatch(/:leighton$/)
     expect(await seen).toMatchObject({ room: 'leighton', state: { participants: [{ id: 'alice' }] } })
@@ -62,5 +62,35 @@ describe('world server', () => {
     expect(await update).toEqual({ id: 'alice' })
     expect(world.state.seats.has('leighton:d010')).toBe(false)
     expect(world.state.calls.get('leighton')!.participants.map((p) => p.id)).toEqual(['bob'])
+  })
+
+  it('room chat reaches the room, everyone chat reaches the campus, and a profile refresh must be for the same person', async () => {
+    const a = client('carol')
+    const b = client('dave')
+    const c = client('erin')
+    await hello(a, 'leighton:d010')
+    await hello(b, 'leighton:d011')
+    await hello(c, null) // at the gate
+    const bGets = new Promise<{ text: string; channel: string }>((r) => b.on('chat', r))
+    let cGotRoom = false
+    c.on('chat', (m) => { if (m.channel === 'room') cGotRoom = true })
+    const sent = await new Promise<{ ok: boolean }>((r) => a.emit('chat:send', { channel: 'room', text: 'hello room' }, r))
+    expect(sent.ok).toBe(true)
+    expect(await bGets).toMatchObject({ text: 'hello room', channel: 'room' })
+    const cGets = new Promise<{ text: string }>((r) => c.on('chat', (m) => { if (m.channel === 'everyone') r(m) }))
+    await new Promise((r) => a.emit('chat:send', { channel: 'everyone', text: 'hi all' }, r))
+    expect((await cGets).text).toBe('hi all')
+    expect(cGotRoom).toBe(false)
+
+    const other = signTicket({ sub: 'mallory', name: 'M', avatar: 2, kind: 'dev' }, SECRET)
+    expect(await new Promise<{ ok: boolean }>((r) => a.emit('profile:refresh', { ticket: other }, r))).toMatchObject({ ok: false })
+    const renamed = new Promise<{ name: string }>((r) => b.on('peer:profile', r))
+    const mine = signTicket({ sub: 'carol', name: 'Carol B', avatar: 9, kind: 'dev', role: 'admin' }, SECRET)
+    expect(await new Promise<{ ok: boolean }>((r) => a.emit('profile:refresh', { ticket: mine }, r))).toMatchObject({ ok: true })
+    expect(await renamed).toMatchObject({ name: 'Carol B' })
+    const music = await new Promise<{ ok: boolean }>((r) => a.emit('music:set', { room: 'leighton', url: 'https://youtu.be/dQw4w9WgXcQ' }, r))
+    expect(music.ok).toBe(true)
+    const denied = await new Promise<{ ok: boolean }>((r) => b.emit('music:set', { room: 'leighton', url: null }, r))
+    expect(denied.ok).toBe(false)
   })
 })
