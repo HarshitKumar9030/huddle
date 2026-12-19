@@ -11,7 +11,10 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@huddle/auth": "workspace:*",
     "@huddle/campus-map": "workspace:*",
+    "@huddle/data": "workspace:*",
+    "@huddle/mail": "workspace:*",
     "@huddle/protocol": "workspace:*",
     "@huddle/ui": "workspace:*",
     "@huddle/world-core": "workspace:*",

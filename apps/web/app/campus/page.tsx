@@ -1,19 +1,12 @@
+import { redirect } from 'next/navigation'
 import { devIdentityAvailable } from '@/lib/dev-identity'
+import { currentAccount } from '@/lib/server/entry'
 import WorldClient from '@/components/world/WorldClient'
 
 export const dynamic = 'force-dynamic'
 
-export default function CampusPage() {
-  if (!devIdentityAvailable()) {
-    // Fail closed: production has no sign-in yet (Milestone 2), so nobody enters.
-    return (
-      <main className="state" style={{ position: 'fixed' }}>
-        <div className="state-card">
-          <h1>Sign in to enter the campus</h1>
-          <p>Accounts and invitations are not set up on this deployment yet. Ask a Huddle administrator for access.</p>
-        </div>
-      </main>
-    )
-  }
+export default async function CampusPage() {
+  // production: only signed-in accounts enter; development also allows the labelled guest
+  if (!devIdentityAvailable() && !(await currentAccount().catch(() => null))) redirect('/signin')
   return <WorldClient />
 }

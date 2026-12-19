@@ -20,6 +20,8 @@ export function safeEqual(a: string, b: string): boolean {
 /** Lifetimes. Short for things sent by email; sessions slide but cap absolutely. */
 export const TTL = {
   verifyEmail: 24 * 60 * 60 * 1000,
+  /** email sign-in links: short, since the link alone signs you in */
+  signIn: 15 * 60 * 1000,
   resetPassword: 30 * 60 * 1000,
   invitation: 14 * 24 * 60 * 60 * 1000,
   sessionIdle: 14 * 24 * 60 * 60 * 1000,

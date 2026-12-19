@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
-import type { DevIdentity } from '@/lib/dev-identity'
+import type { Identity } from '@/lib/identity'
 
 const loading = (
   <div className="state" style={{ position: 'fixed' }}>
@@ -14,7 +14,7 @@ const loading = (
 
 const World = dynamic(() => import('./World'), { ssr: false, loading: () => loading })
 
-export interface Entry { identity: DevIdentity; ticket: string; url: string }
+export interface Entry { identity: Identity; ticket: string; url: string }
 
 /** Ask the web server who we are (a signed ticket), then open the world. */
 export default function WorldClient() {
@@ -23,7 +23,8 @@ export default function WorldClient() {
   useEffect(() => {
     let alive = true
     fetch('/api/world/ticket', { cache: 'no-store' })
-      .then(async (r) => { if (!r.ok) throw new Error(r.status === 401 ? 'Sign in to enter the campus.' : `The campus could not be opened (${r.status}).`); return r.json() as Promise<Entry> })
+      .then(async (r) => { if (r.status === 401) { window.location.replace('/signin'); return new Promise<Entry>(() => {}) }
+        if (!r.ok) throw new Error( `The campus could not be opened (${r.status}).`); return r.json() as Promise<Entry> })
       .then((e) => { if (alive) setEntry(e) })
       .catch((e: unknown) => { if (alive) setError(e instanceof Error ? e.message : 'The campus could not be opened.') })
     return () => { alive = false }

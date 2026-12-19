@@ -30,6 +30,7 @@ export const LIMITS = {
   signInPerIp: { max: 20, windowMs: 10 * 60 * 1000 },
   signInPerEmail: { max: 8, windowMs: 15 * 60 * 1000 },
   signUpPerIp: { max: 5, windowMs: 60 * 60 * 1000 },
+  signInLinkPerEmail: { max: 5, windowMs: 15 * 60 * 1000 },
   resetPerEmail: { max: 3, windowMs: 60 * 60 * 1000 },
 } as const satisfies Record<string, Limit>
 

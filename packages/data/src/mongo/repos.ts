@@ -3,7 +3,7 @@ import { MongoServerError, type Db } from 'mongodb'
 import { hashToken, newToken, tokenUsable, normalizeEmail, TTL } from '@huddle/auth'
 import {
   COLLECTIONS as C,
-  type AuditEvent, type Identity, type IdentityProvider, type Invitation, type Membership, type OneTimeToken,
+  type AuditEvent, type AvatarConfig, type Identity, type IdentityProvider, type Invitation, type Membership, type OneTimeToken,
   type Role, type Session, type TokenPurpose, type User, type Workspace,
 } from '../model.ts'
 
@@ -27,6 +27,7 @@ export function repos(db: Db, clock: () => Date = () => new Date()) {
   const tokens = db.collection<OneTimeToken>(C.tokens)
   const invitations = db.collection<Invitation>(C.invitations)
   const audit = db.collection<AuditEvent>(C.audit)
+  const avatars = db.collection<AvatarConfig>(C.avatars)
 
   const r = {
     async createWorkspace(slug: string, name: string, allowedDomains: string[] = []) {
@@ -35,6 +36,19 @@ export function repos(db: Db, clock: () => Date = () => new Date()) {
       return w
     },
     workspaceBySlug: (slug: string) => workspaces.findOne({ slug }),
+    /** Find the deployment's workspace, creating it on first use; settings from the environment win. */
+    async ensureWorkspace(slug: string, name: string, allowedDomains: string[]) {
+      const now = clock()
+      await workspaces.updateOne(
+        { slug },
+        { $set: { name, allowedDomains }, $setOnInsert: { _id: randomUUID(), slug, createdAt: now } },
+        { upsert: true },
+      ).catch((e) => { if (!dup(e)) throw e })
+      return (await workspaces.findOne({ slug }))!
+    },
+    async audit(workspaceId: string | null, actorId: string | null, action: string, targetId: string | null, detail: AuditEvent['detail'] = {}) {
+      await audit.insertOne({ _id: randomUUID(), workspaceId, actorId, action, targetId, at: clock(), detail })
+    },
 
     async createUser(email: string, passwordHash: string | null) {
       const now = clock()
@@ -129,7 +143,7 @@ export function repos(db: Db, clock: () => Date = () => new Date()) {
     async issueToken(userId: string, purpose: TokenPurpose) {
       const token = newToken()
       const now = clock()
-      const ttl = purpose === 'verify-email' ? TTL.verifyEmail : TTL.resetPassword
+      const ttl = purpose === 'verify-email' ? TTL.verifyEmail : purpose === 'sign-in' ? TTL.signIn : TTL.resetPassword
       // a new token for the same purpose retires older ones
       await tokens.updateMany({ userId, purpose, usedAt: null }, { $set: { usedAt: now } })
       await tokens.insertOne({ _id: randomUUID(), userId, purpose, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + ttl), usedAt: null, createdAt: now })
@@ -146,7 +160,31 @@ export function repos(db: Db, clock: () => Date = () => new Date()) {
       return t && tokenUsable(t, now) ? t.userId : null
     },
 
+    // ---------- avatars ----------
+    avatarFor: (userId: string) => avatars.findOne({ userId }),
+    async setAvatarPreset(userId: string, presetIndex: number) {
+      await avatars.updateOne(
+        { userId },
+        { $set: { presetIndex, generator: 'roster', appearance: {}, updatedAt: clock() }, $setOnInsert: { _id: randomUUID(), userId } },
+        { upsert: true },
+      )
+    },
+
     // ---------- invitations ----------
+    /** The open invitation for this email, if any. */
+    openInvite: (workspaceId: string, email: string) =>
+      invitations.findOne({ workspaceId, email: normalizeEmail(email), acceptedAt: null, revokedAt: null, expiresAt: { $gt: clock() } }),
+    /** Accept the open invitation for a user whose email was just proven by a sign-in link. Atomic, single use. */
+    async acceptInviteForEmail(workspaceId: string, user: Pick<User, '_id' | 'email' | 'emailVerifiedAt'>) {
+      if (!user.emailVerifiedAt) return null
+      const now = clock()
+      const inv = await invitations.findOneAndUpdate(
+        { workspaceId, email: user.email, acceptedAt: null, revokedAt: null, expiresAt: { $gt: now } },
+        { $set: { acceptedAt: now } },
+        { returnDocument: 'after' },
+      )
+      return inv ? r.addMember(workspaceId, user._id, inv.role) : null
+    },
     async invite(workspaceId: string, email: string, role: Invitation['role'], invitedBy: string) {
       const token = newToken()
       const now = clock()

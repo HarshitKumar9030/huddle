@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic'
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return Response.json({ reason: 'forbidden' }, { status: 403, headers: NO_STORE })
   const who = await currentGuest(false)
-  if (!who) return new Response(null, { status: 404, headers: NO_STORE })
+  // accounts get their role from the workspace membership, never from this switch
+  if (!who || who.kind !== 'development') return new Response(null, { status: 404, headers: NO_STORE })
   let body: unknown
   try { body = await req.json() } catch { body = null }
   const role = Role.safeParse((body as { role?: unknown } | null)?.role)

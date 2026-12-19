@@ -37,7 +37,7 @@ export interface User {
   sessionEpoch: number
 }
 
-export type IdentityProvider = 'password' | 'google' | 'dev'
+export type IdentityProvider = 'password' | 'email-link' | 'google' | 'dev'
 
 export interface Identity {
   _id: Id
@@ -89,7 +89,7 @@ export interface Session {
   userAgent: string | null
 }
 
-export type TokenPurpose = 'verify-email' | 'reset-password'
+export type TokenPurpose = 'verify-email' | 'reset-password' | 'sign-in'
 
 export interface OneTimeToken {
   _id: Id

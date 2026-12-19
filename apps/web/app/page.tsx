@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { devIdentityAvailable } from '@/lib/dev-identity'
+import { accountConfig } from '@/lib/server/accounts'
 import { Landing, type LandingStats } from '@/components/landing/Landing'
 
 function campus(): { version: string; stats: LandingStats } | null {
@@ -16,5 +17,5 @@ function campus(): { version: string; stats: LandingStats } | null {
 
 export default function Home() {
   const c = campus()
-  return <Landing dev={devIdentityAvailable()} version={c?.version ?? null} stats={c?.stats ?? null} />
+  return <Landing dev={devIdentityAvailable() || !!accountConfig()} version={c?.version ?? null} stats={c?.stats ?? null} />
 }

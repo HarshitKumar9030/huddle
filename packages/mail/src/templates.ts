@@ -34,6 +34,14 @@ export function verifyEmail(to: string, url: string, brand: Brand): MailMessage 
   }) }
 }
 
+export function signInLink(to: string, url: string, brand: Brand): MailMessage {
+  const subject = `Sign in to Huddle · ${brand.org}`
+  return { to, subject, tag: 'sign-in', ...layout({
+    title: 'Sign in to Huddle', lead: 'Use this button to sign in on the device where you asked for it. The link works once and expires in 15 minutes.',
+    action: 'Sign in', url, org: brand.org, foot: 'If you didn’t ask to sign in, ignore this email. Nobody can get in without this link.',
+  }) }
+}
+
 export function resetPassword(to: string, url: string, brand: Brand): MailMessage {
   const subject = 'Reset your Huddle password'
   return { to, subject, tag: 'reset-password', ...layout({

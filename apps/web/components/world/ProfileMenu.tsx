@@ -108,9 +108,15 @@ export function ProfileMenu({ me, dev, onHelp, spawnSeat, onClearSpawn, onEditPr
               <Keyboard size={18} aria-hidden="true" /> Keyboard shortcuts <kbd>?</kbd>
             </button>
             <div className="menu-sep" aria-hidden="true" />
-            <button role="menuitem" className="menu-item" aria-disabled="true" tabIndex={-1} title="Arrives with sign-in">
-              <LogOut size={18} aria-hidden="true" /> Sign out <span className="menu-soon">Soon</span>
-            </button>
+            {dev ? (
+              <button role="menuitem" className="menu-item" aria-disabled="true" tabIndex={-1} title="Development guests have nothing to sign out of">
+                <LogOut size={18} aria-hidden="true" /> Sign out <span className="menu-soon">Dev</span>
+              </button>
+            ) : (
+              <button role="menuitem" className="menu-item" data-testid="sign-out" onClick={() => { setOpen(false); void fetch('/api/auth/signout', { method: 'POST' }).finally(() => window.location.replace('/')) }}>
+                <LogOut size={18} aria-hidden="true" /> Sign out
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

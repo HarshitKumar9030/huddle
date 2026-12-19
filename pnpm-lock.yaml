@@ -168,9 +168,18 @@ importers:
 
   apps/web:
     dependencies:
+      '@huddle/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@huddle/campus-map':
         specifier: workspace:*
         version: link:../../packages/campus-map
+      '@huddle/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@huddle/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@huddle/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
