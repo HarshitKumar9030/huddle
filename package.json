@@ -10,7 +10,7 @@
   "scripts": {
     "assets": "node tools/map-pipeline/build.mjs",
     "assets:check": "node tools/map-pipeline/build.mjs --check",
-    "dev": "pnpm --filter @huddle/web dev",
+    "dev": "pnpm --parallel --filter @huddle/web --filter @huddle/world dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

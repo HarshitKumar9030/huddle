@@ -66,6 +66,16 @@ services:
       retries: 30
       start_period: 5s
 
+  # Media for room calls (WebRTC SFU). --dev uses the fixed key "devkey" / secret "secret", local only.
+  # Advertises 127.0.0.1 so browsers on this machine connect directly; TCP 7881 and UDP 7882 carry media.
+  livekit:
+    image: livekit/livekit-server:v1.10.1
+    command: ["--dev", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1"]
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+
 volumes:
   mongo-data:
   s3-data:
