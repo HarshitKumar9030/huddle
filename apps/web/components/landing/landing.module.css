@@ -1216,7 +1216,13 @@
   padding-top: 44px;
 }
 .question {
-  border-bottom: 1px solid var(--paper-3);
+  border-radius: 20px;
+  background: var(--paper-2);
+  padding: 0 20px;
+  transition: background-color var(--duration-swap) var(--ease-out);
+}
+.question + .question {
+  margin-top: 8px;
 }
 .question button {
   cursor: pointer;

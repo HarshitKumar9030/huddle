@@ -181,10 +181,10 @@ importers:
         specifier: workspace:*
         version: link:../../packages/world-core
       '@pikaicons/core-free':
-        specifier: ^0.2.1
+        specifier: 0.2.1
         version: 0.2.1
       '@pikaicons/react':
-        specifier: ^0.1.0
+        specifier: 0.1.0
         version: 0.1.0(react@19.3.1)
       geist:
         specifier: 1.10.0

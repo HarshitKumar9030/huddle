@@ -419,9 +419,6 @@ function Tour({ version }: { version: string }) {
           Explore campus
         </h2>
         <div className={s.caption} key={space.slug}>
-          <span>
-            0{index + 1} / 0{spaces.length} · {space.title}
-          </span>
           <h3>{space.headline}</h3>
           <p>{space.description}</p>
         </div>
@@ -485,6 +482,8 @@ function ThemeSwitch({ dark }: { dark: boolean }) {
       className={`icon-btn ${s.themeBtn}`}
       aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
       onClick={switchTheme}
+      data-testid="theme-toggle"
+      data-sfx="switch"
     >
       <span>
         <PikaIcon icon={SunIcon} size={20} />
