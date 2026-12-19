@@ -2,7 +2,7 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@huddle/world-core'],
+  transpilePackages: ['@huddle/world-core', '@huddle/protocol'],
   poweredByHeader: false,
   devIndicators: false,
   async headers() {

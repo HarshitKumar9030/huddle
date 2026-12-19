@@ -20,7 +20,10 @@
     "next": "16.5.3",
     "pixi.js": "8.23.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "@huddle/protocol": "workspace:*",
+    "socket.io-client": "4.8.4",
+    "livekit-client": "2.26.3"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

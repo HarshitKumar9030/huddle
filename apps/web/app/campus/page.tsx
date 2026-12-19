@@ -1,11 +1,10 @@
-import { getDevIdentity } from '@/lib/dev-identity'
+import { devIdentityAvailable } from '@/lib/dev-identity'
 import WorldClient from '@/components/world/WorldClient'
 
 export const dynamic = 'force-dynamic'
 
 export default function CampusPage() {
-  const identity = getDevIdentity()
-  if (!identity) {
+  if (!devIdentityAvailable()) {
     // Fail closed: production has no sign-in yet (Milestone 2), so nobody enters.
     return (
       <main className="state" style={{ position: 'fixed' }}>
@@ -16,5 +15,5 @@ export default function CampusPage() {
       </main>
     )
   }
-  return <WorldClient identity={identity} />
+  return <WorldClient />
 }

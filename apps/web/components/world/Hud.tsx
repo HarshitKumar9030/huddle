@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Armchair, Crosshair, Footprints, Info, Keyboard, Map as MapIcon, Minus, Plus, Search, TriangleAlert, X, LayoutList, Volume2, VolumeX } from 'lucide-react'
+import { Armchair, Crosshair, Footprints, Info, Keyboard, Map as MapIcon, Minus, Plus, Search, TriangleAlert, X, LayoutList, Volume2, VolumeX, MapPin, Check } from 'lucide-react'
 import { DUR, EASE, DIST, BLUR } from '@huddle/ui/motion'
 import type { CampusEngine } from '@/lib/engine/engine'
 import { useStore, type Store, type WorldUI } from '@/lib/store'
@@ -46,10 +46,13 @@ export function TextSwap({ name, className = 'place-zone' }: { name: string; cla
   )
 }
 
-export function TopBar({ store, identity, avatarSheet, onSearch, onHelp }: { store: S; identity: DevIdentity; avatarSheet: string; onSearch: () => void; onHelp: () => void }) {
+export function TopBar({ store, identity, avatarSheet, onSearch, onHelp, onClearSpawn }: { store: S; identity: DevIdentity; avatarSheet: string; onSearch: () => void; onHelp: () => void; onClearSpawn: () => void }) {
   const zoneName = useStore(store, (s) => s.zoneName)
   const capacity = useStore(store, (s) => s.roomCapacity)
   const roomId = useStore(store, (s) => s.roomId)
+  const here = useStore(store, (s) => (s.roomId ? (s.roomPeople[s.roomId] ?? 0) + 1 : 1))
+  const online = useStore(store, (s) => s.online)
+  const spawnSeat = useStore(store, (s) => s.spawnSeat)
   return (
     <div className="hud hud-top">
       <div className="place" data-testid="place-pill">
@@ -67,17 +70,18 @@ export function TopBar({ store, identity, avatarSheet, onSearch, onHelp }: { sto
               animate={{ opacity: 1, scale: 1, transition: { duration: DUR.reveal, ease: EASE.bounce } }}
               exit={{ opacity: 0, scale: 0.96, transition: { duration: DUR.close, ease: EASE.smoothOut } }}
             >
-              {capacity ? `1 of ${capacity} here` : '1 here'}
+              <TextSwap name={capacity ? `${here} of ${capacity} here` : `${here} here`} className="place-cap-v" />
             </motion.span>
           )}
         </AnimatePresence>
+        {online === 'offline' && <span className="place-cap" data-testid="offline-chip" title="The live campus is not reachable; you are walking alone">Offline</span>}
       </div>
       <button className="search-trigger" onClick={onSearch} aria-label="Search places and commands" data-testid="search-trigger">
         <Search size={18} aria-hidden="true" />
         <span>Search places</span>
         <kbd>/</kbd>
       </button>
-      <ProfileMenu identity={identity} avatarSheet={avatarSheet} onHelp={onHelp} />
+      <ProfileMenu identity={identity} avatarSheet={avatarSheet} onHelp={onHelp} spawnSeat={spawnSeat} onClearSpawn={onClearSpawn} />
     </div>
   )
 }
@@ -125,16 +129,33 @@ export function NoticeToast({ store }: { store: S }) {
   )
 }
 
-export function SeatPrompt({ store, engine }: { store: S; engine: CampusEngine }) {
+export function SeatPrompt({ store, engine, onSetSpawn }: { store: S; engine: CampusEngine; onSetSpawn: (s: { id: string; label: string } | null) => void }) {
   const seat = useStore(store, (s) => s.seatPrompt)
   const sitting = useStore(store, (s) => s.sitting)
+  const spawnId = useStore(store, (s) => s.spawnSeat?.id ?? null)
+  const inCall = useStore(store, (s) => !!s.inCall)
+  const roomId = useStore(store, (s) => s.roomId)
+  const online = useStore(store, (s) => s.online)
+  const lift = inCall || (!!roomId && online === 'online') ? 64 : 0
   const show = sitting ?? seat
   return (
-    <div className="hud" style={{ left: 0, right: 0, bottom: 'calc(max(14px, env(safe-area-inset-bottom)) + 70px)', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+    <div className="hud" style={{ left: 0, right: 0, bottom: `calc(max(14px, env(safe-area-inset-bottom)) + ${70 + lift}px)`, display: 'flex', justifyContent: 'center', pointerEvents: 'none', transition: 'bottom var(--duration-open) var(--ease-smooth-out)' }}>
       <AnimatePresence mode="wait">
         {show && (
           <motion.div key={(sitting ? 's:' : 'p:') + show.id} {...pop} className="prompt" style={{ position: 'static', transform: 'none', pointerEvents: 'auto' }} data-testid="seat-prompt">
             <span>{sitting ? <>Sitting at <b>{show.label}</b></> : show.label}</span>
+            {sitting && (
+              <button
+                className="btn btn-ghost spawn-btn"
+                aria-pressed={spawnId === sitting.id}
+                onClick={() => { onSetSpawn(spawnId === sitting.id ? null : sitting); engine.focusCanvas() }}
+                title={spawnId === sitting.id ? 'You start here. Click to start at the gate instead.' : 'Start at this seat when you enter the campus'}
+                data-testid="spawn-toggle"
+              >
+                <span className="icon-swap" key={spawnId === sitting.id ? 'on' : 'off'}>{spawnId === sitting.id ? <Check size={16} aria-hidden="true" /> : <MapPin size={16} aria-hidden="true" />}</span>
+                {spawnId === sitting.id ? 'Your start seat' : 'Start here next time'}
+              </button>
+            )}
             <button className="btn btn-accent" onClick={() => { engine.toggleSit(); engine.focusCanvas() }}>
               {sitting ? 'Stand up' : 'Sit'} <kbd>E</kbd>
             </button>

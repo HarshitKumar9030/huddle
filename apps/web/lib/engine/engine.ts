@@ -4,6 +4,7 @@ import {
   loadCampus, step, findPath, steer, zoneAt, roomAt, seatNear, standSpot, footFits, SIM_HZ, WALK_SPEED,
   type Body, type CampusManifest, type CampusMap, type Facing, type SeatDef,
 } from '@huddle/world-core'
+import type { Ack, Peer, PeerMove, Spawn } from '@huddle/protocol'
 import type { Store, WorldUI } from '../store'
 import { KeyboardInput } from './input'
 import { play } from '../sfx'
@@ -18,6 +19,28 @@ export interface EngineOptions {
   displayName: string
   /** start at night (dark theme) */
   night?: boolean
+  /** where the world server placed you (seat or gate); without it, the gate */
+  spawn?: Spawn
+}
+
+/** what the engine needs from the world server; absent when exploring offline */
+export interface EngineNet {
+  move(m: { x: number; y: number; facing: Facing; moving: boolean }): void
+  claimSeat(seat: string): Promise<Ack>
+  releaseSeat(): void
+}
+
+interface Remote {
+  id: string
+  name: string
+  sprite: Sprite
+  frames: Texture[][] | null
+  x: number; y: number; tx: number; ty: number
+  facing: Facing
+  moving: boolean
+  seat: string | null
+  animT: number
+  tag: HTMLDivElement
 }
 
 type Listener = (p: { x: number; y: number; facing: Facing }) => void
@@ -76,6 +99,14 @@ export class CampusEngine {
   private lights = new Container()
   private playerLight!: Sprite
   fps = 0
+  // ---- multiplayer ----
+  private net: EngineNet | null = null
+  /** seat id → person (other people only) */
+  private occupied = new Map<string, string>()
+  private remotes = new Map<string, Remote>()
+  private tagLayer: HTMLElement | null = null
+  private sent = { x: -1, y: -1, moving: false, facing: '' as string, at: 0 }
+  private claiming = false
 
   constructor(private host: HTMLElement, private store: Store<WorldUI>, private opts: EngineOptions) {
     this.keyboard = new KeyboardInput({
@@ -176,11 +207,16 @@ export class CampusEngine {
     this.app.stage.addChild(this.world)
     this.buildNight()
 
-    // spawn just inside the gate
-    const sp = manifest.spawn
+    // spawn where the world server put us (a seat or the gate), else just inside the gate
+    const sp = this.opts.spawn ?? { ...manifest.spawn, seat: null }
     this.body = { x: sp.x, y: sp.y, facing: sp.facing, moving: false }
     this.prev = { x: sp.x, y: sp.y }
     this.cam = { x: sp.x, y: sp.y - 120 }
+    const spawnSeat = sp.seat ? manifest.seats.find((q) => q.id === sp.seat) : undefined
+    if (spawnSeat) {
+      this.sitting = spawnSeat
+      this.store.set({ sitting: { id: spawnSeat.id, label: this.seatLabel(spawnSeat) } })
+    }
 
     this.keyboard.attach(canvas)
     canvas.addEventListener('pointerdown', this.onPointerDown)
@@ -227,6 +263,81 @@ export class CampusEngine {
   }
 
   setNameTag(el: HTMLElement | null) { this.tagEl = el }
+  setTagLayer(el: HTMLElement | null) { this.tagLayer = el }
+  setNet(net: EngineNet | null) { this.net = net }
+
+  /** is a seat held by someone else */
+  isTaken = (id: string) => this.occupied.has(id)
+  get mySeat() { return this.sitting?.id ?? null }
+
+  // ---------- multiplayer: applying what the server decided ----------
+  setSeat(seat: string, by: string | null, me: string) {
+    if (by === me) return
+    if (by) this.occupied.set(seat, by)
+    else this.occupied.delete(seat)
+  }
+  resetSeats(all: Record<string, string>, me: string) {
+    this.occupied.clear()
+    for (const [seat, by] of Object.entries(all)) if (by !== me) this.occupied.set(seat, by)
+  }
+  /** the server refused a move: go back to where it last agreed */
+  corrections = 0
+  correct(x: number, y: number, facing: Facing) {
+    this.corrections++
+    this.cancelRoute()
+    if (this.sitting) this.standInPlace(false)
+    this.body = { x, y, facing, moving: false }
+    this.prev = { x, y }
+  }
+  addPeer(p: Peer) {
+    if (this.remotes.has(p.id)) this.removePeer(p.id)
+    const sprite = new Sprite(Texture.EMPTY)
+    sprite.anchor.set(16 / 32, 38 / 40)
+    sprite.position.set(p.x, p.y)
+    this.sorted.addChild(sprite)
+    const tag = document.createElement('div')
+    tag.className = 'name-tag peer-tag'
+    tag.setAttribute('aria-hidden', 'true')
+    tag.textContent = p.name
+    this.tagLayer?.appendChild(tag)
+    const r: Remote = { id: p.id, name: p.name, sprite, frames: null, x: p.x, y: p.y, tx: p.x, ty: p.y, facing: p.facing, moving: p.moving, seat: p.seat, animT: 0, tag }
+    this.remotes.set(p.id, r)
+    if (p.seat) this.occupied.set(p.seat, p.id)
+    const url = `/avatars/v2/sheets/${p.avatar}.png`
+    void Assets.load<Texture>(url).then((sheet) => {
+      if (!this.remotes.has(p.id) || this.destroyed) return
+      r.frames = []
+      for (let row = 0; row < 4; row++) {
+        r.frames[row] = []
+        for (let col = 0; col < 4; col++) r.frames[row]![col] = new Texture({ source: sheet.source, frame: new Rectangle(col * 32, row * 40, 32, 40) })
+      }
+    }).catch(() => { /* keep the tag even if the sheet fails */ })
+  }
+  removePeer(id: string) {
+    const r = this.remotes.get(id)
+    if (!r) return
+    r.sprite.destroy()
+    r.tag.remove()
+    this.remotes.delete(id)
+    for (const [seat, by] of this.occupied) if (by === id) this.occupied.delete(seat)
+  }
+  clearPeers() { for (const id of [...this.remotes.keys()]) this.removePeer(id) }
+  movePeers(batch: PeerMove[]) {
+    for (const m of batch) {
+      const r = this.remotes.get(m.id)
+      if (!r) continue
+      r.tx = m.x; r.ty = m.y; r.facing = m.facing; r.moving = m.moving
+      // a jump (seat snap, correction) is shown as a jump, not a slide across walls
+      if (Math.hypot(r.tx - r.x, r.ty - r.y) > 160) { r.x = r.tx; r.y = r.ty }
+    }
+  }
+  updatePeer(id: string, seat: string | null) {
+    const r = this.remotes.get(id)
+    if (r) r.seat = seat
+  }
+  get peerCount() { return this.remotes.size }
+  /** show a notice from outside the engine (world events, calls) */
+  toast(kind: 'info' | 'error', text: string) { this.notify(kind, text) }
   /** remaining waypoints of the current walk, for the minimap */
   get route(): readonly [number, number][] { return this.path }
 
@@ -269,15 +380,15 @@ export class CampusEngine {
   walkToFreeSeat(roomId: string) {
     const seats = this.map.manifest.seats.filter((s) => s.room === roomId)
     seats.sort((a, b) => Math.hypot(a.x - this.body.x, a.y - this.body.y) - Math.hypot(b.x - this.body.x, b.y - this.body.y))
-    const seat = seats.find((s) => s.id !== this.sitting?.id)
-    if (!seat) return this.notify('error', 'That room has no seats.')
+    const seat = seats.find((s) => s.id !== this.sitting?.id && !this.occupied.has(s.id))
+    if (!seat) return this.notify('error', seats.length ? 'Every seat in that room is taken.' : 'That room has no seats.')
     this.walkTo(seat.x, seat.y, { label: this.seatLabel(seat), sit: seat })
   }
 
   toggleSit() {
     if (this.sitting) return this.standUp()
-    const seat = seatNear(this.map, this.body.x, this.body.y)
-    if (!seat) return this.notify('info', 'No seat within reach. Walk closer to a chair.')
+    const seat = seatNear(this.map, this.body.x, this.body.y, undefined, this.isTaken)
+    if (!seat) return this.notify('info', seatNear(this.map, this.body.x, this.body.y) ? 'That seat is taken. Try another chair.' : 'No seat within reach. Walk closer to a chair.')
     if (Math.hypot(seat.x - this.body.x, seat.y - this.body.y) < 2) return this.sit(seat)
     this.walkTo(seat.x, seat.y, { sit: seat })
   }
@@ -337,6 +448,21 @@ export class CampusEngine {
   }
 
   private sit(seat: SeatDef) {
+    if (this.occupied.has(seat.id)) return this.notify('info', 'Someone just sat there. Try another seat.')
+    if (this.net) {
+      if (this.claiming) return
+      this.claiming = true
+      void this.net.claimSeat(seat.id).then((r) => {
+        this.claiming = false
+        if (r.ok) this.seated(seat)
+        else this.notify('info', r.reason)
+      })
+      return
+    }
+    this.seated(seat)
+  }
+
+  private seated(seat: SeatDef) {
     this.sitting = seat
     this.body = { x: seat.x, y: seat.y, facing: seat.facing, moving: false }
     const label = this.seatLabel(seat)
@@ -346,11 +472,12 @@ export class CampusEngine {
     this.announce(`Sitting at ${label}.`)
   }
 
-  private standInPlace() {
+  private standInPlace(tell = true) {
     this.sitting = null
     this.squashT = 0
     play('stand')
     this.store.set({ sitting: null })
+    if (tell) this.net?.releaseSeat()
   }
 
   private standUp() {
@@ -399,7 +526,8 @@ export class CampusEngine {
     const p = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
     // clicking a chair means "sit there"
     const seat = seatNear(this.map, p.x, p.y, 16)
-    if (seat) this.walkTo(seat.x, seat.y, { sit: seat })
+    if (seat && this.occupied.has(seat.id)) this.notify('info', 'Someone is sitting there.')
+    else if (seat) this.walkTo(seat.x, seat.y, { sit: seat })
     else this.walkTo(p.x, p.y)
   }
 
@@ -622,11 +750,43 @@ export class CampusEngine {
       this.lastUi = now
       this.updateZone()
       if (!this.sitting && !this.path.length) {
-        const seat = seatNear(this.map, this.body.x, this.body.y)
+        const seat = seatNear(this.map, this.body.x, this.body.y, undefined, this.isTaken)
         const cur = ui.seatPrompt
         if ((seat?.id ?? null) !== (cur?.id ?? null)) this.store.set({ seatPrompt: seat ? { id: seat.id, label: this.seatLabel(seat) } : null })
       }
       for (const f of this.listeners) f({ x, y, facing: this.body.facing })
+      this.sendMove(now)
+    }
+    this.renderRemotes(ms, zoom)
+  }
+
+  /** tell the server where we are: on change at ~10 Hz, and a heartbeat every 2 s */
+  private sendMove(now: number) {
+    if (!this.net || this.sitting) return
+    const b = this.body
+    const moving = b.moving
+    const changed = Math.abs(b.x - this.sent.x) > 0.5 || Math.abs(b.y - this.sent.y) > 0.5 || moving !== this.sent.moving || b.facing !== this.sent.facing
+    if (!changed && now - this.sent.at < 2000) return
+    this.sent = { x: b.x, y: b.y, moving, facing: b.facing, at: now }
+    this.net.move({ x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, facing: b.facing, moving })
+  }
+
+  private renderRemotes(ms: number, zoom: number) {
+    if (!this.remotes.size) return
+    const k = 1 - Math.exp(-ms / 1000 * 12)
+    for (const r of this.remotes.values()) {
+      r.x += (r.tx - r.x) * k
+      r.y += (r.ty - r.y) * k
+      const moving = r.moving && !r.seat
+      r.animT = moving ? r.animT + ms : 0
+      const col = moving ? Math.floor(r.animT / FRAME_MS) % 4 : 0
+      if (r.frames) r.sprite.texture = r.frames[FACING_ROW[r.facing]]![col]!
+      const drop = r.seat ? 3 : 0
+      r.sprite.position.set(Math.round(r.x), Math.round(r.y) + drop)
+      r.sprite.zIndex = r.y
+      const sx = this.world.position.x + r.x * zoom
+      const sy = this.world.position.y + (r.y - 40 + drop) * zoom
+      r.tag.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`
     }
   }
 
@@ -755,6 +915,8 @@ export class CampusEngine {
       sitting: this.sitting?.id ?? null, routing: this.path.length > 0,
       zone: this.lastZone, room: this.lastRoom, fits: footFits(this.map, this.body.x, this.body.y),
       zoom: this.store.get().zoom,
+      corrections: this.corrections,
+      peers: [...this.remotes.values()].map((r) => ({ id: r.id, name: r.name, x: r.tx, y: r.ty, seat: r.seat })),
       world: { x: this.world.position.x, y: this.world.position.y },
     }
   }

@@ -55,6 +55,8 @@ test.describe('explorable campus', () => {
     const diag = Math.hypot(c.x - b.x, c.y - b.y)
     expect(diag).toBeLessThan(0.4 * 210 * 1.35) // normalized, generous for frame timing
     expect(await page.evaluate(() => window.scrollY + document.scrollingElement!.scrollTop)).toBe(0)
+    // the world server agreed with every step
+    expect((await snap(page) as unknown as { corrections: number }).corrections).toBe(0)
   })
 
   test('typing in search never moves the avatar; Escape closes the palette', async ({ page }) => {

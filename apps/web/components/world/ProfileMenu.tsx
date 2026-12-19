@@ -1,15 +1,16 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, Keyboard, LogOut, UserRound } from 'lucide-react'
+import { ChevronDown, Keyboard, LogOut, MapPin, UserRound } from 'lucide-react'
 import { DUR, EASE, DIST } from '@huddle/ui/motion'
 import type { DevIdentity } from '@/lib/dev-identity'
+import { faceStyle } from './Call'
 
 /**
  * Account menu in the top right. Today it shows the development identity; once credential
  * sign-in lands it carries the signed-in profile, edit profile and sign out.
  */
-export function ProfileMenu({ identity, avatarSheet, onHelp }: { identity: DevIdentity; avatarSheet: string; onHelp: () => void }) {
+export function ProfileMenu({ identity, avatarSheet, onHelp, spawnSeat, onClearSpawn }: { identity: DevIdentity; avatarSheet: string; onHelp: () => void; spawnSeat: { id: string; label: string } | null; onClearSpawn: () => void }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -36,7 +37,7 @@ export function ProfileMenu({ identity, avatarSheet, onHelp }: { identity: DevId
   }
 
   const face = (size: number) => (
-    <span aria-hidden="true" className="profile-face" style={{ width: size, height: size, backgroundImage: `url(${avatarSheet})` }} />
+    <span aria-hidden="true" className="profile-face" style={faceStyle(avatarSheet, size)} />
   )
 
   return (
@@ -76,6 +77,11 @@ export function ProfileMenu({ identity, avatarSheet, onHelp }: { identity: DevId
                 <b>{identity.displayName}</b>
                 <small>Development identity · this device only</small>
               </div>
+            </div>
+            <div className="menu-spawn" data-testid="menu-spawn">
+              <MapPin size={18} aria-hidden="true" />
+              <span><small>You start at</small>{spawnSeat ? spawnSeat.label : 'the Main Gate'}</span>
+              {spawnSeat && <button role="menuitem" className="menu-link" onClick={() => { onClearSpawn(); setOpen(false) }}>Reset</button>}
             </div>
             <button role="menuitem" className="menu-item" aria-disabled="true" tabIndex={-1} title="Arrives with sign-in">
               <UserRound size={18} aria-hidden="true" /> Edit profile <span className="menu-soon">Soon</span>

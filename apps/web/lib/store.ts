@@ -1,5 +1,6 @@
 'use client'
 import { useSyncExternalStore } from 'react'
+import type { CallState } from '@huddle/protocol'
 
 /** Tiny external store. The engine writes here only when something visible changes, never per frame. */
 export function createStore<T extends object>(initial: T) {
@@ -54,6 +55,17 @@ export interface WorldUI {
   inputLocked: boolean
   touch: boolean
   announce: string
+  /** live campus connection */
+  online: 'connecting' | 'online' | 'offline'
+  peerCount: number
+  /** other people per room */
+  roomPeople: Record<string, number>
+  /** running calls by room id, as the world server reports them */
+  calls: Record<string, CallState>
+  /** room whose call I am in */
+  inCall: string | null
+  /** the seat I start at next time */
+  spawnSeat: { id: string; label: string } | null
 }
 
 export const initialWorldUI: WorldUI = {
@@ -76,4 +88,10 @@ export const initialWorldUI: WorldUI = {
   inputLocked: false,
   touch: false,
   announce: '',
+  online: 'connecting',
+  peerCount: 0,
+  roomPeople: {},
+  calls: {},
+  inCall: null,
+  spawnSeat: null,
 }
