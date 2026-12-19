@@ -1,0 +1,24 @@
+{
+  "name": "huddle",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Huddle: an original open-source virtual campus (Zenith School of AI pilot)",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "assets": "node tools/map-pipeline/build.mjs",
+    "assets:check": "node tools/map-pipeline/build.mjs --check",
+    "dev": "pnpm --filter @huddle/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "routes": "pnpm --filter @huddle/world-core run route-audit",
+    "e2e": "pnpm --filter @huddle/web e2e",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "db:migrate": "pnpm --filter @huddle/data migrate",
+    "test:int": "pnpm --filter @huddle/data --filter @huddle/mail test:int"
+  }
+}
