@@ -1,0 +1,13 @@
+{
+  "name": "@huddle/world-core",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic campus movement, collision, zones, seats and pathfinding. No browser dependencies.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "route-audit": "node --experimental-strip-types scripts/route-audit.ts"
+  },
+  "devDependencies": { "typescript": "5.9.3", "vitest": "4.1.12", "@types/node": "24.19.5" }
+}

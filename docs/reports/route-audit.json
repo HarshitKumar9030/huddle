@@ -1,0 +1,290 @@
+{
+  "map": "zenith-3.1-fd812268e4",
+  "generatedAt": "2026-12-18T18:08:27.537Z",
+  "durationMs": 2260,
+  "entrances": [
+    {
+      "room": "leighton",
+      "name": "LeCun",
+      "door": [
+        776,
+        1392
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 15.5,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 15.3,
+        "reason": null
+      }
+    },
+    {
+      "room": "bencho",
+      "name": "Bengio",
+      "door": [
+        2048,
+        1392
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 12.1,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 12.1,
+        "reason": null
+      }
+    },
+    {
+      "room": "hinton",
+      "name": "Hinton",
+      "door": [
+        3320,
+        1392
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 15.1,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 15.5,
+        "reason": null
+      }
+    },
+    {
+      "room": "focus-pod-1",
+      "name": "Focus Pod 1",
+      "door": [
+        532,
+        2374
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 11.4,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 11.3,
+        "reason": null
+      }
+    },
+    {
+      "room": "focus-pod-2",
+      "name": "Focus Pod 2",
+      "door": [
+        1372,
+        2374
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 8.5,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 8.5,
+        "reason": null
+      }
+    },
+    {
+      "room": "focus-pod-3",
+      "name": "Focus Pod 3",
+      "door": [
+        2724,
+        2374
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 8.5,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 8.6,
+        "reason": null
+      }
+    },
+    {
+      "room": "focus-pod-4",
+      "name": "Focus Pod 4",
+      "door": [
+        3564,
+        2374
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 11.1,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 11.5,
+        "reason": null
+      }
+    },
+    {
+      "room": "main-office",
+      "name": "Main Office",
+      "door": [
+        532,
+        3246
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 8.5,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 8.5,
+        "reason": null
+      }
+    },
+    {
+      "room": "innovation-lab",
+      "name": "Innovation Lab",
+      "door": [
+        1372,
+        3246
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 4.5,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 4.6,
+        "reason": null
+      }
+    },
+    {
+      "room": "neural-lab",
+      "name": "Neural Lab",
+      "door": [
+        2724,
+        3246
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 4.6,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 4.6,
+        "reason": null
+      }
+    },
+    {
+      "room": "makers-lab",
+      "name": "Makers Lab",
+      "door": [
+        3564,
+        3246
+      ],
+      "in": {
+        "ok": true,
+        "seconds": 8.2,
+        "reason": null
+      },
+      "out": {
+        "ok": true,
+        "seconds": 8.5,
+        "reason": null
+      }
+    }
+  ],
+  "gateArch": {
+    "out": true,
+    "back": true,
+    "zoneUnderArch": "gate",
+    "archBottomY": 3949,
+    "standingHeadYAtGate": 3962
+  },
+  "seats": {
+    "total": 465,
+    "specified": 420,
+    "reachable": 465,
+    "withStandUp": 465,
+    "failures": [],
+    "perRoom": [
+      {
+        "room": "leighton",
+        "seats": 100,
+        "reachable": 100
+      },
+      {
+        "room": "bencho",
+        "seats": 100,
+        "reachable": 100
+      },
+      {
+        "room": "hinton",
+        "seats": 100,
+        "reachable": 100
+      },
+      {
+        "room": "focus-pod-1",
+        "seats": 30,
+        "reachable": 30
+      },
+      {
+        "room": "focus-pod-2",
+        "seats": 30,
+        "reachable": 30
+      },
+      {
+        "room": "focus-pod-3",
+        "seats": 30,
+        "reachable": 30
+      },
+      {
+        "room": "focus-pod-4",
+        "seats": 30,
+        "reachable": 30
+      },
+      {
+        "room": "main-office",
+        "seats": 10,
+        "reachable": 10
+      },
+      {
+        "room": "innovation-lab",
+        "seats": 11,
+        "reachable": 11
+      },
+      {
+        "room": "neural-lab",
+        "seats": 12,
+        "reachable": 12
+      },
+      {
+        "room": "makers-lab",
+        "seats": 12,
+        "reachable": 12
+      }
+    ],
+    "slowest": [
+      {
+        "id": "leighton:d001",
+        "seconds": 22.1
+      },
+      {
+        "id": "leighton:d055",
+        "seconds": 21.9
+      },
+      {
+        "id": "leighton:d002",
+        "seconds": 21.7
+      }
+    ]
+  }
+}
