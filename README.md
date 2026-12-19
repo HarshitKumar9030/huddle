@@ -1,40 +1,62 @@
 # Huddle
 
-An open-source virtual campus for schools, bootcamps and communities. Walk across the grounds, see who is around, join a conversation when you choose to, and find the follow-up later in chat.
+[![License MIT](https://img.shields.io/badge/code-MIT-3260dc)](LICENSE)
+[![Node.js 22 or newer](https://img.shields.io/badge/Node.js-22%2B-31734c?logo=nodedotjs&logoColor=white)](package.json)
+[![pnpm 12](https://img.shields.io/badge/pnpm-12-a45a08?logo=pnpm&logoColor=white)](package.json)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-17172a?logo=nextdotjs)](apps/web/package.json)
+[![PixiJS 8](https://img.shields.io/badge/PixiJS-8-b61f70)](apps/web/package.json)
 
-Huddle ships with a demo campus, **Zenith School of AI**, so a fresh clone runs end to end. Your organisation's name is one setting (`NEXT_PUBLIC_HUDDLE_ORG_NAME`), and the map pipeline builds other campuses from their own art.
+**An open-source virtual campus for schools, bootcamps and communities.** Walk to a classmate’s desk, join a room call, or leave a question in chat for the next study session.
 
-> Status: **Milestone 1 done** (explorable campus, light and dark). **Milestone 2 in progress**: data layer, auth primitives and email are built and tested; sign-in screens are next. See [docs/ledger.md](docs/ledger.md).
+[Quick start](#quick-start) · [Controls](#controls) · [Architecture](docs/architecture.md) · [Development checks](#checks) · [License](#licence)
 
-## Run it
+![Huddle landing page with pixel avatars and the illustrated Zenith campus entrance](artifacts/landing/hero1536.png)
 
-Requirements: Node 22+ (tested on 26.12), pnpm 12, and a Docker runtime (OrbStack or Docker Desktop) for the local services.
+## Explore Zenith School of AI
+
+The included campus has **11 rooms and 465 seats**. Bring a class to LeCun, Bengio or Hinton, study in one of four focus pods, or meet friends in the Innovation Lab lounge. The Neural Lab, Makers Lab and main office share the same walkable map.
+
+| Meet at the lotus fountain | Join a room call |
+| --- | --- |
+| ![Fountain Court and the campus minimap](artifacts/lotus-court.png) | ![A room call above the classroom desks](artifacts/screenshots/m4/01-call-a.png) |
+| **Find a classmate** | **Queue music for a room** |
+| ![People panel showing who is free](artifacts/screenshots/m4/08-people.png) | ![Room music queue with playback settings](artifacts/screenshots/m4/09-music-queue.png) |
+
+- **Make a desk yours.** Sit down and choose **Start here next time**. If someone takes that seat, Huddle finds the nearest free one in the same room.
+- **Talk on your terms.** You can hear a public call when you enter the room. Your microphone and camera stay off until you turn them on. Leaving the room ends your participation.
+- **Choose your audience.** Send a message to the room, the current call or the whole campus. Moderators and admins can host invite-only meetings.
+- **Set the soundtrack.** Admins can add YouTube or Spotify links. Music pauses when a meeting is audible.
+
+## Quick start
+
+Install Node.js 22 or newer, pnpm 12 and a Docker runtime with Compose. From a fresh clone, run these commands in the repository root.
 
 ```bash
 pnpm install
-```
-
-```bash
 cp .env.example .env.local
-```
-
-```bash
 pnpm infra:up
-```
-
-That starts MongoDB (replica set, port 27027), Redis, Mailpit (catches all mail at http://localhost:8025), S3-compatible storage and a LiveKit media server in development mode, all bound to localhost with throwaway credentials.
-
-```bash
 pnpm dev
 ```
 
-That runs the web app (port 3100) and the world server (port 3101). Open http://localhost:3100 and choose **Enter campus**. Each browser gets its own synthetic *development guest* (for example "Curious Otter"), so two browsers, or a normal and a private window, are two people who can see each other. Development guests are impossible to enable in a production build, where `/campus` shows a sign-in-required state instead.
+Open [Huddle](http://localhost:3100) and choose **Enter campus**. To try a call by yourself, open a private window, walk both guests into the same room, then choose **Start a call** in one window and **Join** in the other.
 
-Sit at a seat and choose **Start here next time** to enter at that seat; if someone is in it, you start at the nearest free seat in the same room. In any room, **Start a call** opens a call for that room, and anyone who walks in sees **Join**. The microphone and camera stay off until you turn them on, and leaving the room leaves the call.
+**Development guests are local only.** The profile menu lets you edit your avatar and switch between member, moderator and admin roles for testing. Production builds require sign-in and reject guest tickets.
 
-The profile menu has **Edit profile** and, in development only, a **Role** switch (member, moderator, admin) so you can try everything locally. Moderators and admins can start **private** meetings that only invited people hear. Walking into a room with a public meeting lets you hear it before joining. Admins can give a room **music** from a YouTube or Spotify link, which pauses whenever a meeting is audible. **Chat** has room, call and campus-wide channels.
+The web app runs on port 3100 and the world server on 3101. Docker starts MongoDB on port 27027, Redis, [Mailpit](http://localhost:8025), S3-compatible storage and LiveKit with local development credentials.
 
-Controls: `WASD` / arrows walk · click or tap to walk · click a chair to sit · `E` sit/stand · `/` or `⌘K` search · `P` places list · `C` recenter · `+`/`−` zoom · `M` minimap · `F` developer overlay · `?` shortcuts · `Esc` closes the top surface.
+To rename the school, set `NEXT_PUBLIC_HUDDLE_ORG_NAME` in `.env.local` and restart the web app. To change the campus itself, see [Rebuilding the map](#rebuilding-the-map).
+
+## Controls
+
+| Action | Keys or pointer |
+| --- | --- |
+| Walk | WASD, arrow keys, click or tap |
+| Sit or stand | E or click a chair |
+| Search | / or ⌘K |
+| Places and minimap | P and M |
+| Recenter and zoom | C, + and − |
+| Shortcuts and developer overlay | ? and F |
+| Close the current panel | Esc |
 
 ## Checks
 
@@ -62,7 +84,7 @@ pnpm --filter @huddle/web e2e   # Playwright: Chromium, Firefox, WebKit
 | `packages/mail` | Outbound email: Cloudflare Email Sending in production, Mailpit in development. |
 | `tools/map-pipeline` | Reproducible asset pipeline, authored collision geometry, sign revisions. |
 | `assets/zenith` | Vendored copy of the Zenith V3 campus and V2 avatar inputs, with `SHA256SUMS`. |
-| `assets/revisions` | Owner-approved revisions to source art (room signs). |
+| `assets/revisions` | Revised room signs, interiors and outdoor artwork. |
 | `docs` | Ledger, architecture, asset notes, reports. |
 
 Planned and not yet present: `apps/worker`. See [docs/architecture.md](docs/architecture.md).
