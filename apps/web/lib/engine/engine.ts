@@ -335,6 +335,24 @@ export class CampusEngine {
     const r = this.remotes.get(id)
     if (r) r.seat = seat
   }
+  /** a peer edited their profile */
+  setPeerProfile(id: string, name: string, avatar: number) {
+    const r = this.remotes.get(id)
+    if (!r) return
+    r.name = name
+    r.tag.textContent = name
+    void Assets.load<Texture>(`/avatars/v2/sheets/${avatar}.png`).then((sheet) => {
+      if (this.remotes.get(id) !== r || this.destroyed) return
+      r.frames = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((col) => new Texture({ source: sheet.source, frame: new Rectangle(col * 32, row * 40, 32, 40) })))
+    }).catch(() => { /* keep the old look */ })
+  }
+  /** you edited your profile: swap your own sprite sheet in place */
+  async setMyAvatar(sheetUrl: string) {
+    const sheet = await Assets.load<Texture>(sheetUrl)
+    if (this.destroyed) return
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) this.frames[row]![col] = new Texture({ source: sheet.source, frame: new Rectangle(col * 32, row * 40, 32, 40) })
+    this.avatar.texture = this.frames[FACING_ROW[this.body.facing]]![0]!
+  }
   get peerCount() { return this.remotes.size }
   /** show a notice from outside the engine (world events, calls) */
   toast(kind: 'info' | 'error', text: string) { this.notify(kind, text) }

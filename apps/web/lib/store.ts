@@ -1,6 +1,6 @@
 'use client'
 import { useSyncExternalStore } from 'react'
-import type { CallState } from '@huddle/protocol'
+import type { CallState, ChatMessage, ChatChannel, Music, Role } from '@huddle/protocol'
 
 /** Tiny external store. The engine writes here only when something visible changes, never per frame. */
 export function createStore<T extends object>(initial: T) {
@@ -66,6 +66,21 @@ export interface WorldUI {
   inCall: string | null
   /** the seat I start at next time */
   spawnSeat: { id: string; label: string } | null
+  /** me, as the server last confirmed (Edit profile and role changes update it live) */
+  me: { id: string; name: string; avatar: number; role: Role }
+  /** room id → music an admin chose */
+  music: Record<string, Music>
+  /** I silenced room music on this device */
+  musicOff: boolean
+  /** meeting I can hear without being on it */
+  listening: string | null
+  /** the call fills the screen */
+  callFull: boolean
+  chatOpen: boolean
+  chatChannel: ChatChannel
+  /** newest last; kept in memory for this visit only */
+  chat: ChatMessage[]
+  chatUnread: number
 }
 
 export const initialWorldUI: WorldUI = {
@@ -90,6 +105,15 @@ export const initialWorldUI: WorldUI = {
   announce: '',
   online: 'connecting',
   peerCount: 0,
+  me: { id: '', name: '', avatar: 0, role: 'member' },
+  music: {},
+  musicOff: false,
+  listening: null,
+  callFull: false,
+  chatOpen: false,
+  chatChannel: 'room',
+  chat: [],
+  chatUnread: 0,
   roomPeople: {},
   calls: {},
   inCall: null,

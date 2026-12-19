@@ -1,12 +1,17 @@
 'use client'
 import { io, type Socket } from 'socket.io-client'
-import { PROTOCOL_VERSION, type Ack, type CallGrant, type ClientEvents, type Move, type Peer, type PeerMove, type ServerEvents, type Welcome, type CallState, type Facing } from '@huddle/protocol'
+import { PROTOCOL_VERSION, type Ack, type CallGrant, type ClientEvents, type Move, type Peer, type PeerMove, type ServerEvents, type Welcome, type CallState, type Facing, type Music, type ChatMessage, type ChatChannel } from '@huddle/protocol'
+
+const NO_ANSWER = { ok: false as const, reason: 'The campus did not answer. Try again.' }
 
 export interface LinkHandlers {
   welcome(w: Welcome): void
   peerJoin(p: Peer): void
   peerLeave(id: string): void
   peerUpdate(p: Pick<Peer, 'id' | 'seat' | 'room'>): void
+  peerProfile(p: Pick<Peer, 'id' | 'name' | 'avatar' | 'role'>): void
+  music(room: string, music: Music | null): void
+  chat(m: ChatMessage): void
   moves(m: PeerMove[]): void
   seat(seat: string, by: string | null): void
   call(room: string, state: CallState | null): void
@@ -50,6 +55,9 @@ export class WorldLink {
     s.on('peer:join', (p) => this.h.peerJoin(p))
     s.on('peer:leave', (p) => this.h.peerLeave(p.id))
     s.on('peer:update', (p) => this.h.peerUpdate(p))
+    s.on('peer:profile', (p) => this.h.peerProfile(p))
+    s.on('music', (m) => this.h.music(m.room, m.music))
+    s.on('chat', (m) => this.h.chat(m))
     s.on('moves', (m) => this.h.moves(m))
     s.on('seat', (x) => this.h.seat(x.seat, x.by))
     s.on('call', (c) => this.h.call(c.room, c.state))
@@ -69,11 +77,28 @@ export class WorldLink {
   }
   releaseSeat() { if (this.socket.connected) this.socket.emit('seat:release') }
 
-  startCall(): Promise<Ack<{ grant: CallGrant }>> {
-    return this.socket.timeout(6000).emitWithAck('call:start').catch(() => ({ ok: false as const, reason: 'The campus did not answer. Try again.' }))
+  startCall(opts: { visibility: 'public' | 'private'; invite: string[] }): Promise<Ack<{ grant: CallGrant }>> {
+    return this.socket.timeout(6000).emitWithAck('call:start', opts).catch(() => NO_ANSWER)
+  }
+  listen(): Promise<Ack<{ grant: CallGrant }>> {
+    return this.socket.timeout(6000).emitWithAck('call:listen').catch(() => NO_ANSWER)
+  }
+  invite(ids: string[]): Promise<Ack> {
+    return this.socket.timeout(4000).emitWithAck('call:invite', { ids }).catch(() => NO_ANSWER)
+  }
+  setMusic(room: string, url: string | null): Promise<Ack<{ music: Music | null }>> {
+    return this.socket.timeout(6000).emitWithAck('music:set', { room, url }).catch(() => NO_ANSWER)
+  }
+  sendChat(channel: ChatChannel, text: string): Promise<Ack<{ message: ChatMessage }>> {
+    if (!this.socket.connected) return Promise.resolve({ ok: false, reason: 'You are offline. Reconnect to send messages.' })
+    return this.socket.timeout(4000).emitWithAck('chat:send', { channel, text }).catch(() => NO_ANSWER)
+  }
+  refreshProfile(ticket: string): Promise<Ack<{ you: Peer }>> {
+    if (!this.socket.connected) return Promise.resolve({ ok: true, you: null as unknown as Peer })
+    return this.socket.timeout(4000).emitWithAck('profile:refresh', { ticket }).catch(() => NO_ANSWER)
   }
   joinCall(): Promise<Ack<{ grant: CallGrant }>> {
-    return this.socket.timeout(6000).emitWithAck('call:join').catch(() => ({ ok: false as const, reason: 'The campus did not answer. Try again.' }))
+    return this.socket.timeout(6000).emitWithAck('call:join').catch(() => NO_ANSWER)
   }
   leaveCall() { if (this.socket.connected) this.socket.emit('call:leave') }
 }

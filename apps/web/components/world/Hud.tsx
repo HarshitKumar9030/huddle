@@ -1,11 +1,11 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Armchair, Crosshair, Footprints, Info, Keyboard, Map as MapIcon, Minus, Plus, Search, TriangleAlert, X, LayoutList, Volume2, VolumeX, MapPin, Check } from 'lucide-react'
+import { Armchair, Crosshair, Footprints, Info, Keyboard, Map as MapIcon, Minus, Plus, Search, TriangleAlert, X, LayoutList, Volume2, VolumeX, MapPin, Check, MessageSquare } from 'lucide-react'
 import { DUR, EASE, DIST, BLUR } from '@huddle/ui/motion'
 import type { CampusEngine } from '@/lib/engine/engine'
 import { useStore, type Store, type WorldUI } from '@/lib/store'
-import type { DevIdentity } from '@/lib/dev-identity'
+import type { Role } from '@huddle/protocol'
 import { setSoundPrefs, play } from '@/lib/sfx'
 import { useSoundPrefs } from '@/components/SoundLayer'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -46,7 +46,8 @@ export function TextSwap({ name, className = 'place-zone' }: { name: string; cla
   )
 }
 
-export function TopBar({ store, identity, avatarSheet, onSearch, onHelp, onClearSpawn }: { store: S; identity: DevIdentity; avatarSheet: string; onSearch: () => void; onHelp: () => void; onClearSpawn: () => void }) {
+export function TopBar({ store, dev, onSearch, onHelp, onClearSpawn, onEditProfile, onRole }: { store: S; dev: boolean; onSearch: () => void; onHelp: () => void; onClearSpawn: () => void; onEditProfile: () => void; onRole: (r: Role) => void }) {
+  const me = useStore(store, (s) => s.me)
   const zoneName = useStore(store, (s) => s.zoneName)
   const capacity = useStore(store, (s) => s.roomCapacity)
   const roomId = useStore(store, (s) => s.roomId)
@@ -81,7 +82,7 @@ export function TopBar({ store, identity, avatarSheet, onSearch, onHelp, onClear
         <span>Search places</span>
         <kbd>/</kbd>
       </button>
-      <ProfileMenu identity={identity} avatarSheet={avatarSheet} onHelp={onHelp} spawnSeat={spawnSeat} onClearSpawn={onClearSpawn} />
+      <ProfileMenu me={me} dev={dev} onHelp={onHelp} spawnSeat={spawnSeat} onClearSpawn={onClearSpawn} onEditProfile={onEditProfile} onRole={onRole} />
     </div>
   )
 }
@@ -168,6 +169,23 @@ export function SeatPrompt({ store, engine, onSetSpawn }: { store: S; engine: Ca
 
 export type SideView = 'places' | 'map' | null
 
+function ChatButton({ store }: { store: S }) {
+  const open = useStore(store, (s) => s.chatOpen)
+  const unread = useStore(store, (s) => s.chatUnread)
+  return (
+    <button className="icon-btn chat-btn" aria-pressed={open} onClick={() => store.set((s) => ({ chatOpen: !s.chatOpen, chatUnread: 0 }))} data-sfx={open ? 'close' : 'open'} aria-label={open ? 'Close chat' : unread ? `Chat, ${unread} new` : 'Chat'} title="Chat" data-testid="chat-toggle">
+      <MessageSquare size={20} />
+      <AnimatePresence>
+        {unread > 0 && !open && (
+          <motion.span className="chat-badge" key="b" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1, transition: { duration: DUR.reveal, ease: EASE.bounce } }} exit={{ opacity: 0, transition: { duration: DUR.close } }} data-testid="chat-unread">
+            {unread > 9 ? '9+' : unread}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </button>
+  )
+}
+
 export function Dock({ store, engine, view, onView, onHelp }: { store: S; engine: CampusEngine; view: SideView; onView: (v: SideView) => void; onHelp: () => void }) {
   const zoom = useStore(store, (s) => s.zoom)
   const sitting = useStore(store, (s) => !!s.sitting)
@@ -182,6 +200,7 @@ export function Dock({ store, engine, view, onView, onHelp }: { store: S; engine
       <button className="icon-btn" onClick={() => { engine.zoomBy(1); refocus() }} aria-label="Zoom in (+)" title="Zoom in (+)" disabled={zoom >= 3}><Plus size={20} /></button>
       <div className="dock-sep" aria-hidden="true" />
       <button className="icon-btn" aria-pressed={sitting} onClick={() => { engine.toggleSit(); refocus() }} aria-label={sitting ? 'Stand up (E)' : 'Sit on the nearest seat (E)'} title={sitting ? 'Stand up (E)' : 'Sit (E)'}><Armchair size={20} /></button>
+      <ChatButton store={store} />
       <div className="dock-seg" role="group" aria-label="Side panel">
         {([['places', 'Places directory (P)', 'Places (P)', <LayoutList key="i" size={20} />], ['map', 'Minimap (M)', 'Map (M)', <MapIcon key="i" size={20} />]] as const).map(([v, label, title, icon]) => (
           <button

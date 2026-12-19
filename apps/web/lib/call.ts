@@ -15,6 +15,8 @@ export interface Tile {
 export interface CallView {
   status: 'idle' | 'connecting' | 'connected' | 'reconnecting'
   room: string | null
+  /** hearing the room's meeting without being on it (no tiles, nothing published) */
+  listening: boolean
   mic: boolean
   camera: boolean
   screen: boolean
@@ -22,7 +24,7 @@ export interface CallView {
   error: string | null
 }
 
-const IDLE: CallView = { status: 'idle', room: null, mic: false, camera: false, screen: false, tiles: [], error: null }
+const IDLE: CallView = { status: 'idle', room: null, listening: false, mic: false, camera: false, screen: false, tiles: [], error: null }
 
 /**
  * One room call. Joins with microphone and camera OFF; each turns on only when the person
@@ -34,6 +36,7 @@ export class CallController {
   private view: CallView = IDLE
   private subs = new Set<() => void>()
   private audioHost: HTMLElement
+  private volume = 1
 
   constructor() {
     this.audioHost = document.createElement('div')
@@ -50,13 +53,13 @@ export class CallController {
     await this.leave()
     const room = new Room({ adaptiveStream: true, dynacast: true })
     this.room = room
-    this.set({ ...IDLE, status: 'connecting', room: grant.room })
+    this.set({ ...IDLE, status: 'connecting', room: grant.room, listening: grant.listen })
     const refresh = () => this.refresh()
     room
       .on(RoomEvent.ParticipantConnected, refresh)
       .on(RoomEvent.ParticipantDisconnected, refresh)
       .on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
-        if (track.kind === Track.Kind.Audio) this.audioHost.appendChild(track.attach())
+        if (track.kind === Track.Kind.Audio) { const el = track.attach(); el.volume = this.volume; this.audioHost.appendChild(el) }
         refresh()
       })
       .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication) => { track.detach().forEach((el) => el.remove()); refresh() })
@@ -89,6 +92,12 @@ export class CallController {
 
   private cleanup() { this.audioHost.replaceChildren() }
 
+  /** the sound toggle mutes meetings you overhear as well as calls */
+  setVolume(v: number) {
+    this.volume = v
+    for (const el of this.audioHost.querySelectorAll('audio')) el.volume = v
+  }
+
   /** turn a device on or off; only ever called from a click */
   async toggle(kind: 'mic' | 'camera' | 'screen') {
     const lp = this.room?.localParticipant
@@ -120,6 +129,10 @@ export class CallController {
       screen: p.getTrackPublication(Track.Source.ScreenShare)?.track ?? null,
     })
     const lp = room.localParticipant
+    if (this.view.listening) {
+      this.set({ tiles: [...room.remoteParticipants.values()].map((p) => tile(p, false)) })
+      return
+    }
     this.set({
       mic: lp.isMicrophoneEnabled,
       camera: lp.isCameraEnabled,

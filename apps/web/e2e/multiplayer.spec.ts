@@ -88,3 +88,97 @@ test('spawn seats, presence and a room call between two people', async ({ browse
   await expect(a.page.getByTestId('call-start')).toBeVisible()
   await a.ctx.close()
 })
+
+test('roles, edit profile, chat, room music, private meetings and full screen', async ({ browser }) => {
+  const a = await person(browser, 'leighton:d020')
+  const b = await person(browser, 'leighton:d021')
+  await expect.poll(async () => (await snap(a.page)).sitting).toBe('leighton:d020')
+  await expect.poll(async () => (await snap(b.page)).sitting).toBe('leighton:d021')
+
+  // A becomes an admin through the development-only role switch
+  await a.page.getByTestId('profile-trigger').click()
+  await a.page.getByTestId('role-admin').click()
+  await expect(a.page.getByTestId('profile-menu')).toContainText('Admin')
+  // and edits their profile; B sees the new name live
+  await a.page.getByTestId('menu-edit-profile').click()
+  await expect(a.page.getByTestId('edit-profile')).toBeVisible()
+  await a.page.getByTestId('ep-name').fill('Ada Admin')
+  await a.page.getByTestId('ep-avatar').nth(3).click()
+  await a.page.screenshot({ path: path.join(SHOTS, '03-edit-profile.png') })
+  await a.page.getByTestId('ep-save').click()
+  await expect(a.page.getByTestId('edit-profile')).toHaveCount(0)
+  await expect(a.page.getByTestId('profile-trigger')).toContainText('Ada Admin')
+  await expect.poll(async () => (await snap(b.page)).peers.some((p) => p.name === 'Ada Admin')).toBe(true)
+
+  // room chat arrives instantly, with an unread badge when the panel is closed
+  await b.page.getByTestId('chat-toggle').click()
+  await b.page.getByTestId('chat-input').fill('hello from the lab')
+  await b.page.getByTestId('chat-input').press('Enter')
+  await expect(b.page.getByTestId('chat-msg')).toContainText('hello from the lab')
+  await expect(a.page.getByTestId('chat-unread')).toHaveText('1')
+  await a.page.getByTestId('chat-toggle').click()
+  await expect(a.page.getByTestId('chat-msg')).toContainText('hello from the lab')
+  await a.page.getByTestId('chat-toggle').click()
+
+  // only admins choose room music; members see it and can silence it on their device
+  await expect(b.page.getByTestId('music-edit')).toHaveCount(0)
+  await a.page.getByTestId('music-edit').click()
+  await a.page.getByTestId('music-url').fill('https://evil.example/not-music')
+  await a.page.getByTestId('music-save').click()
+  await expect(a.page.getByTestId('music-editor')).toContainText('YouTube or Spotify')
+  await a.page.getByTestId('music-url').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+  await a.page.getByTestId('music-save').click()
+  await expect(b.page.getByTestId('room-music')).toContainText('Room music')
+  await expect(b.page.locator('iframe.music-yt')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/)
+
+  // a private meeting: B is in the room but can neither hear nor join it
+  await a.page.getByTestId('call-start-private').click()
+  await expect(a.page.getByTestId('invite-picker')).toBeVisible()
+  await a.page.getByTestId('invite-confirm').click()
+  await expect(a.page.getByTestId('call-controls')).toBeVisible()
+  await expect(b.page.getByTestId('call-prompt')).toContainText('Private meeting')
+  await expect(b.page.getByTestId('call-prompt')).toContainText('invite only')
+  await expect(b.page.getByTestId('call-join')).toHaveCount(0)
+  // the music keeps playing for B, and pauses for A, who is in the meeting
+  await expect(b.page.getByTestId('room-music')).toContainText('From YouTube')
+  await expect(a.page.getByTestId('room-music')).toContainText('Paused for the meeting')
+  await b.page.screenshot({ path: path.join(SHOTS, '04-private-locked.png') })
+
+  // A invites B: B hears it at once and can join
+  await a.page.getByTestId('call-invite').click()
+  const bName = (await b.page.getByTestId('profile-trigger').innerText()).trim()
+  await a.page.getByTestId('invite-row').filter({ hasText: bName }).click()
+  await a.page.getByTestId('invite-confirm').click()
+  await expect(b.page.getByTestId('call-prompt')).toContainText('you’re invited')
+  await expect(b.page.getByTestId('call-prompt')).toContainText('You can hear it')
+  await expect(b.page.getByTestId('room-music')).toContainText('Paused for the meeting')
+  await b.page.getByTestId('call-join').click()
+  await expect(a.page.getByTestId('call-tile')).toHaveCount(2, { timeout: 20_000 })
+
+  // full screen and back
+  await a.page.getByTestId('call-fullscreen').click()
+  await expect(a.page.getByTestId('call-full')).toBeVisible()
+  await expect(a.page.locator('[data-testid=call-full] [data-testid=call-tile]')).toHaveCount(2)
+  await a.page.waitForTimeout(600)
+  await a.page.screenshot({ path: path.join(SHOTS, '05-call-full.png') })
+  await a.page.keyboard.press('Escape')
+  await expect(a.page.getByTestId('call-full')).toHaveCount(0)
+
+  // call chat reaches only the call
+  await b.page.getByTestId('call-chat').click()
+  await expect(b.page.getByTestId('chat-tab-call')).toHaveAttribute('aria-selected', 'true')
+  await b.page.getByTestId('chat-input').fill('call only')
+  await b.page.getByTestId('chat-input').press('Enter')
+  await a.page.getByTestId('call-chat').click()
+  await expect(a.page.getByTestId('chat-msg')).toContainText('call only')
+  await a.page.screenshot({ path: path.join(SHOTS, '06-call-chat.png') })
+
+  // tidy up shared state for later runs
+  await a.page.getByTestId('chat-toggle').click()
+  await a.page.getByTestId('music-edit').click()
+  await a.page.getByTestId('music-remove').click()
+  await a.page.getByTestId('profile-trigger').click()
+  await a.page.getByTestId('role-member').click()
+  await a.ctx.close()
+  await b.ctx.close()
+})
