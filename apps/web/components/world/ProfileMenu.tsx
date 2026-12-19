@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, Keyboard, LogOut, MapPin, UserRound } from 'lucide-react'
+import { ChevronDown, Keyboard, LogOut, Gauge, MapPin, UserRound } from 'lucide-react'
 import { DUR, EASE, DIST } from '@huddle/ui/motion'
 import type { Role } from '@huddle/protocol'
 import { faceStyle } from './Call'
@@ -103,6 +103,11 @@ export function ProfileMenu({ me, dev, onHelp, spawnSeat, onClearSpawn, onEditPr
                   ))}
                 </div>
               </div>
+            )}
+            {!dev && me.role === 'admin' && (
+              <a role="menuitem" className="menu-item" href="/ops" data-testid="open-ops">
+                <Gauge size={18} aria-hidden="true" /> Ops panel
+              </a>
             )}
             <button role="menuitem" className="menu-item" onClick={() => { setOpen(false); onHelp() }}>
               <Keyboard size={18} aria-hidden="true" /> Keyboard shortcuts <kbd>?</kbd>

@@ -160,6 +160,62 @@ export function repos(db: Db, clock: () => Date = () => new Date()) {
       return t && tokenUsable(t, now) ? t.userId : null
     },
 
+    // ---------- ops panel (read side) ----------
+    /** Everyone with a membership, newest first, with their latest visit. Never returns secrets. */
+    async listMembers(workspaceId: string) {
+      const ms = await memberships.find({ workspaceId }).sort({ createdAt: -1 }).limit(2000).toArray()
+      const ids = ms.map((m) => m.userId)
+      const us = await users.find({ _id: { $in: ids } }, { projection: { email: 1, preferredName: 1, emailVerifiedAt: 1 } }).toArray()
+      const seen = await sessions.aggregate<{ _id: string; last: Date; live: number }>([
+        { $match: { userId: { $in: ids } } },
+        { $group: { _id: '$userId', last: { $max: '$lastSeenAt' }, live: { $sum: { $cond: [{ $and: [{ $eq: ['$revokedAt', null] }, { $gt: ['$expiresAt', clock()] }] }, 1, 0] } } } },
+      ]).toArray()
+      const u = new Map(us.map((x) => [x._id, x])), sn = new Map(seen.map((x) => [x._id, x]))
+      return ms.map((m) => ({
+        userId: m.userId,
+        email: u.get(m.userId)?.email ?? '',
+        name: u.get(m.userId)?.preferredName ?? null,
+        role: m.role,
+        status: m.status,
+        joinedAt: m.createdAt,
+        lastSeenAt: sn.get(m.userId)?.last ?? null,
+        sessions: sn.get(m.userId)?.live ?? 0,
+      }))
+    },
+    async stats(workspaceId: string) {
+      const now = clock().getTime(), day = 86_400_000
+      const since = (ms: number) => new Date(now - ms)
+      const [byRole, members, suspended, invites, signIns7, joins7] = await Promise.all([
+        memberships.aggregate<{ _id: Role; n: number }>([{ $match: { workspaceId, status: 'active' } }, { $group: { _id: '$role', n: { $sum: 1 } } }]).toArray(),
+        memberships.find({ workspaceId }, { projection: { userId: 1 } }).toArray(),
+        memberships.countDocuments({ workspaceId, status: 'suspended' }),
+        invitations.countDocuments({ workspaceId, acceptedAt: null, revokedAt: null, expiresAt: { $gt: clock() } }),
+        audit.countDocuments({ workspaceId, action: 'session.start', at: { $gt: since(7 * day) } }),
+        audit.countDocuments({ workspaceId, action: 'membership.join', at: { $gt: since(7 * day) } }),
+      ])
+      const ids = members.map((m) => m.userId)
+      const active = async (ms: number) => (await sessions.distinct('userId', { userId: { $in: ids }, lastSeenAt: { $gt: since(ms) } })).length
+      const daily = await audit.aggregate<{ _id: string; n: number }>([
+        { $match: { workspaceId, action: 'session.start', at: { $gt: since(14 * day) } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at' } }, n: { $sum: 1 } } },
+        { $sort: { _id: 1 } },
+      ]).toArray()
+      return {
+        members: byRole.reduce((a, r) => a + r.n, 0),
+        byRole: Object.fromEntries(byRole.map((r) => [r._id, r.n])) as Partial<Record<Role, number>>,
+        suspended, invites, signIns7, joins7,
+        active1: await active(day), active7: await active(7 * day),
+        daily: daily.map((d) => ({ day: d._id, n: d.n })),
+      }
+    },
+    recentAudit: (workspaceId: string, limit = 40) => audit.find({ workspaceId }).sort({ at: -1 }).limit(limit).toArray(),
+    openInvites: (workspaceId: string) =>
+      invitations.find({ workspaceId, acceptedAt: null, revokedAt: null, expiresAt: { $gt: clock() } }, { projection: { tokenHash: 0 } }).sort({ createdAt: -1 }).limit(200).toArray(),
+    async revokeInvite(workspaceId: string, id: string) {
+      const res = await invitations.updateOne({ _id: id, workspaceId, acceptedAt: null, revokedAt: null }, { $set: { revokedAt: clock() } })
+      return res.modifiedCount === 1
+    },
+
     // ---------- avatars ----------
     avatarFor: (userId: string) => avatars.findOne({ userId }),
     async setAvatarPreset(userId: string, presetIndex: number) {

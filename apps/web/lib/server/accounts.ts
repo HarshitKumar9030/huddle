@@ -47,18 +47,19 @@ export function accountConfig(env: NodeJS.ProcessEnv = process.env): AccountConf
   }
 }
 
-// one connection per server process, kept across hot reloads in development
-const g = globalThis as unknown as { __huddleDb?: Promise<{ r: Repos; workspaceId: string }> }
+// one connection per server process, kept across hot reloads in development. Only the connection is
+// cached; the repositories over it are cheap and rebuilt, so code changes apply without a restart.
+const g = globalThis as unknown as { __huddleStore?: Promise<{ db: import('mongodb').Db; workspaceId: string }> }
 
-export function db(cfg: AccountConfig) {
-  g.__huddleDb ??= (async () => {
+export async function db(cfg: AccountConfig): Promise<{ r: Repos; workspaceId: string }> {
+  g.__huddleStore ??= (async () => {
     const store = await connect(cfg.uri)
     await migrate(store.db)
-    const r = repos(store.db)
-    const w = await r.ensureWorkspace(cfg.slug, cfg.org, cfg.allowedDomains)
-    return { r, workspaceId: w._id }
-  })().catch((e) => { g.__huddleDb = undefined; throw e })
-  return g.__huddleDb
+    const w = await repos(store.db).ensureWorkspace(cfg.slug, cfg.org, cfg.allowedDomains)
+    return { db: store.db, workspaceId: w._id }
+  })().catch((e) => { g.__huddleStore = undefined; throw e })
+  const { db: d, workspaceId } = await g.__huddleStore
+  return { r: repos(d), workspaceId }
 }
 
 /** Single server process: an in-memory limiter is enough (see docs/deploy-vm.md). */
