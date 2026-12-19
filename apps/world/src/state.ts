@@ -1,5 +1,5 @@
 import { footFits, findPath, roomAt, WALK_SPEED, type CampusMap, type SeatDef } from '@huddle/world-core'
-import { canStartPrivate, canSetMusic, parseMusicUrl, type Ack, type CallState, type Facing, type Move, type Music, type Peer, type Role, type Spawn } from '@huddle/protocol'
+import { canStartPrivate, canSetMusic, parseMusicUrl, musicTracks, MUSIC_LIST_MAX, type Ack, type CallParticipant, type CallState, type Facing, type Move, type Music, type MusicMeta, type Peer, type Role, type Spawn, type Status } from '@huddle/protocol'
 
 /**
  * The authoritative world. Pure state and rules, no sockets: the server layer calls in and
@@ -23,6 +23,8 @@ const SEAT_REACH = 28
 const SPEED_SLACK = 1.5
 const DIST_SLACK = 12
 const RESUME_MS = 60_000
+/** one wave per person per minute's worth of patience: the same pair waits this long between waves */
+const WAVE_GAP_MS = 10_000
 
 export type MoveResult =
   | { ok: true; roomChanged: { from: string | null; to: string | null } | null; seatReleased: string | null }
@@ -39,6 +41,8 @@ export class WorldState {
   private seatById = new Map<string, SeatDef>()
   /** where people were when they dropped, so a reconnect within a minute resumes there (memory only) */
   private recent = new Map<string, { x: number; y: number; facing: Facing; at: number }>()
+  /** `${from}>${to}` → when the last wave went */
+  private waves = new Map<string, number>()
 
   constructor(readonly map: CampusMap, private now: () => number = Date.now) {
     for (const s of map.manifest.seats) this.seatById.set(s.id, s)
@@ -47,7 +51,7 @@ export class WorldState {
   seat(id: string) { return this.seatById.get(id) }
 
   // ---------- presence ----------
-  join(who: Identity, spawnSeat: string | null): { member: Peer; spawn: Spawn } {
+  join(who: Identity, spawnSeat: string | null, status: Status = 'free'): { member: Peer; spawn: Spawn } {
     if (this.members.has(who.id)) this.leave(who.id)
     const was = this.recent.get(who.id)
     this.recent.delete(who.id)
@@ -56,7 +60,7 @@ export class WorldState {
     const m: Member = {
       ...who, x: spawn.x, y: spawn.y, facing: spawn.facing, moving: false,
       seat: spawn.seat, room: roomAt(this.map, spawn.x, spawn.y)?.id ?? null,
-      lastAt: this.now(), seq: 0, call: null, listening: null,
+      lastAt: this.now(), seq: 0, call: null, listening: null, status,
     }
     this.members.set(who.id, m)
     if (spawn.seat) this.seats.set(spawn.seat, who.id)
@@ -97,7 +101,7 @@ export class WorldState {
 
   peer(m: Member | string): Peer {
     const x = typeof m === 'string' ? this.members.get(m)! : m
-    return { id: x.id, name: x.name, avatar: x.avatar, dev: x.dev, role: x.role, x: x.x, y: x.y, facing: x.facing, moving: x.moving, seat: x.seat, room: x.room }
+    return { id: x.id, name: x.name, avatar: x.avatar, dev: x.dev, role: x.role, x: x.x, y: x.y, facing: x.facing, moving: x.moving, seat: x.seat, room: x.room, status: x.status }
   }
   peers(except?: string): Peer[] { return [...this.members.values()].filter((m) => m.id !== except).map((m) => this.peer(m)) }
 
@@ -236,14 +240,42 @@ export class WorldState {
   }
 
   /** people on a private meeting can invite others; returns the new state */
-  invite(id: string, ids: string[]): Ack<{ call: CallState }> {
+  /**
+   * Ask people to your meeting. A private meeting adds them to its list; a public one needs no
+   * list, but they still get asked. Returns who to notify: people online and not already in it.
+   */
+  invite(id: string, ids: string[]): Ack<{ call: CallState; notify: string[]; from: CallParticipant }> {
     const m = this.members.get(id)
     const room = m?.call
     const call = room ? this.calls.get(room) : undefined
     if (!m || !call) return { ok: false, reason: 'Join the meeting first.' }
-    if (call.visibility !== 'private') return { ok: false, reason: 'Anyone in the room can already hear this meeting.' }
-    call.invited = [...new Set([...call.invited, ...ids])].slice(0, 200)
-    return { ok: true, call }
+    if (call.visibility === 'private') call.invited = [...new Set([...call.invited, ...ids])].slice(0, 200)
+    const inCall = new Set(call.participants.map((p) => p.id))
+    const notify = [...new Set(ids)].filter((x) => x !== id && this.members.has(x) && !inCall.has(x))
+    return { ok: true, call, notify, from: { id: m.id, name: m.name, avatar: m.avatar } }
+  }
+
+  setStatus(id: string, status: Status): Peer | null {
+    const m = this.members.get(id)
+    if (!m) return null
+    m.status = status
+    return this.peer(m)
+  }
+
+  /** a wave: someone online, not you, not focusing, and not the same pair again within WAVE_GAP_MS */
+  wave(from: string, to: string): Ack<{ from: CallParticipant }> {
+    const a = this.members.get(from)
+    const b = this.members.get(to)
+    if (!a) return { ok: false, reason: 'not-joined' }
+    if (!b) return { ok: false, reason: 'They just left.' }
+    if (from === to) return { ok: false, reason: 'Wave at someone else.' }
+    if (b.status === 'focus') return { ok: false, reason: `${b.name} is focusing. Send a message instead.` }
+    const key = `${from}>${to}`
+    const now = this.now()
+    if (now - (this.waves.get(key) ?? -Infinity) < WAVE_GAP_MS) return { ok: false, reason: `You just waved at ${b.name}.` }
+    this.waves.set(key, now)
+    if (this.waves.size > 5000) for (const [k, t] of this.waves) if (now - t > WAVE_GAP_MS) this.waves.delete(k)
+    return { ok: true, from: { id: a.id, name: a.name, avatar: a.avatar } }
   }
 
   /** a new ticket: name, avatar and role change, everything else stays */
@@ -257,17 +289,54 @@ export class WorldState {
     return this.peer(m)
   }
 
-  /** room music: admins only, a known room, a YouTube or Spotify link (or null to stop) */
-  setMusic(id: string, room: string, url: string | null): Ack<{ music: Music | null }> {
+  /**
+   * Room music: admins only, a known room. YouTube videos and playlists can be queued together;
+   * Spotify plays one link on its own. The clock starts now. null stops the music.
+   */
+  setMusic(id: string, room: string, urls: string[] | null): Ack<{ music: Music | null }> {
     const m = this.members.get(id)
     if (!m) return { ok: false, reason: 'not-joined' }
     if (!canSetMusic(m.role)) return { ok: false, reason: 'Only admins can choose room music.' }
     if (!this.map.roomsById.has(room)) return { ok: false, reason: 'Unknown room.' }
-    if (url === null || url === '') { this.music.delete(room); return { ok: true, music: null } }
-    const parsed = parseMusicUrl(url)
-    if (!parsed) return { ok: false, reason: 'Paste a YouTube or Spotify link (a video, playlist, track, album or episode).' }
-    const music: Music = { ...parsed, setBy: id, setAt: this.now() }
+    const links = (urls ?? []).map((u) => u.trim()).filter(Boolean)
+    if (!links.length) { this.music.delete(room); return { ok: true, music: null } }
+    const items = []
+    for (const u of links) {
+      const parsed = parseMusicUrl(u)
+      if (!parsed) return { ok: false, reason: `This isn't a YouTube or Spotify link: ${u.slice(0, 60)}` }
+      items.push(parsed)
+    }
+    if (items.some((i) => i.provider === 'spotify') && items.length > 1) return { ok: false, reason: 'Spotify plays one link at a time. Queue several YouTube links instead.' }
+    // what earlier listeners learned about these videos still holds
+    const was = this.music.get(room)
+    const music: Music = { items, setBy: id, setAt: this.now(), lists: {}, lengths: {} }
+    if (was) { this.learn(music, was.lists, was.lengths) }
     this.music.set(room, music)
     return { ok: true, music }
+  }
+
+  /** what a listener's player learned. Only for the room they're in, only about this room's queue */
+  musicMeta(id: string, meta: MusicMeta): Music | null {
+    const m = this.members.get(id)
+    const music = this.music.get(meta.room)
+    if (!m || !music || m.room !== meta.room) return null
+    return this.learn(music, meta.lists ?? {}, meta.lengths ?? {}) ? music : null
+  }
+
+  /** fill in unknown playlists and lengths for this queue; known ones are never overwritten */
+  private learn(music: Music, lists: Record<string, string[]>, lengths: Record<string, number>): boolean {
+    let changed = false
+    for (const it of music.items) {
+      if (it.provider === 'youtube' && it.kind === 'playlist' && !music.lists[it.id] && lists[it.id]?.length) {
+        music.lists[it.id] = lists[it.id]!.slice(0, MUSIC_LIST_MAX)
+        changed = true
+      }
+    }
+    const t = musicTracks(music)
+    const inQueue = new Set('tracks' in t ? t.tracks : music.items.filter((i) => i.kind === 'video').map((i) => i.id).concat(Object.values(music.lists).flat()))
+    for (const [v, len] of Object.entries(lengths)) {
+      if (inQueue.has(v) && !music.lengths[v] && len >= 1 && len <= 43_200) { music.lengths[v] = Math.round(len * 10) / 10; changed = true }
+    }
+    return changed
   }
 }

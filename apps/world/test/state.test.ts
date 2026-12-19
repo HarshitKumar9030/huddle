@@ -149,13 +149,53 @@ describe('private meetings, listening and music', () => {
     const { w } = world()
     seatIn(w, 'mod', 'leighton:d010', 'moderator')
     seatIn(w, 'admin', 'leighton:d011', 'admin')
-    expect(w.setMusic('mod', 'leighton', 'https://youtu.be/dQw4w9WgXcQ')).toEqual({ ok: false, reason: 'Only admins can choose room music.' })
-    expect(w.setMusic('admin', 'leighton', 'https://evil.example/x').ok).toBe(false)
-    expect(w.setMusic('admin', 'nowhere', 'https://youtu.be/dQw4w9WgXcQ').ok).toBe(false)
-    const r = w.setMusic('admin', 'leighton', 'https://youtu.be/dQw4w9WgXcQ')
-    expect(r).toMatchObject({ ok: true, music: { provider: 'youtube', kind: 'video', id: 'dQw4w9WgXcQ', setBy: 'admin' } })
+    const yt = 'https://youtu.be/dQw4w9WgXcQ'
+    expect(w.setMusic('mod', 'leighton', [yt])).toEqual({ ok: false, reason: 'Only admins can choose room music.' })
+    expect(w.setMusic('admin', 'leighton', ['https://evil.example/x']).ok).toBe(false)
+    expect(w.setMusic('admin', 'nowhere', [yt]).ok).toBe(false)
+    expect(w.setMusic('admin', 'leighton', [yt, 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT']).ok).toBe(false)
+    const r = w.setMusic('admin', 'leighton', [yt, 'https://www.youtube.com/playlist?list=PLabcdefghijkl'])
+    expect(r).toMatchObject({ ok: true, music: { items: [{ provider: 'youtube', kind: 'video', id: 'dQw4w9WgXcQ' }, { kind: 'playlist', id: 'PLabcdefghijkl' }], setBy: 'admin' } })
     expect(w.setMusic('admin', 'leighton', null)).toEqual({ ok: true, music: null })
     expect(w.music.size).toBe(0)
+  })
+
+  it('listeners in the room teach the queue its playlists and lengths, once', () => {
+    const { w } = world()
+    seatIn(w, 'admin', 'leighton:d011', 'admin')
+    seatIn(w, 'b', 'leighton:d010')
+    seatIn(w, 'far', 'bencho:d010')
+    w.setMusic('admin', 'leighton', ['https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube.com/playlist?list=PLabcdefghijkl'])
+    expect(w.musicMeta('far', { room: 'leighton', lengths: { dQw4w9WgXcQ: 99 } })).toBeNull()
+    expect(w.musicMeta('b', { room: 'leighton', lengths: { zzzzzzzzzzz: 99 } })).toBeNull()
+    expect(w.musicMeta('b', { room: 'leighton', lengths: { dQw4w9WgXcQ: 212 }, lists: { PLabcdefghijkl: ['aaaaaaaaaaa'] } })).toMatchObject({ lengths: { dQw4w9WgXcQ: 212 }, lists: { PLabcdefghijkl: ['aaaaaaaaaaa'] } })
+    // known values are never overwritten
+    expect(w.musicMeta('b', { room: 'leighton', lengths: { dQw4w9WgXcQ: 5 } })).toBeNull()
+    expect(w.musicMeta('b', { room: 'leighton', lengths: { aaaaaaaaaaa: 60 } })!.lengths).toEqual({ dQw4w9WgXcQ: 212, aaaaaaaaaaa: 60 })
+  })
+
+  it('waves: not at yourself, not at someone focusing, not twice in a row', () => {
+    const { w, clock } = world()
+    seatIn(w, 'a', 'leighton:d010')
+    seatIn(w, 'b', 'leighton:d011')
+    expect(w.wave('a', 'a').ok).toBe(false)
+    expect(w.wave('a', 'b')).toMatchObject({ ok: true, from: { id: 'a' } })
+    expect(w.wave('a', 'b').ok).toBe(false)
+    clock.tick(11_000)
+    w.setStatus('b', 'focus')
+    expect(w.wave('a', 'b')).toMatchObject({ ok: false, reason: expect.stringContaining('focusing') })
+    expect(w.peer('b').status).toBe('focus')
+  })
+
+  it('invites reach people outside the meeting, public or private', () => {
+    const { w } = world()
+    seatIn(w, 'a', 'leighton:d010')
+    seatIn(w, 'b', 'leighton:d011')
+    seatIn(w, 'c', 'bencho:d010')
+    w.startCall('a')
+    w.joinCall('b')
+    expect(w.invite('a', ['b', 'c', 'ghost'])).toMatchObject({ ok: true, notify: ['c'] })
+    expect(w.invite('c', ['a']).ok).toBe(false)
   })
 
   it('a profile update renames the person everywhere, including on a call', () => {

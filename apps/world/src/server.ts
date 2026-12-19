@@ -5,7 +5,7 @@ import { Server, type Socket } from 'socket.io'
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk'
 import { loadCampus, type CampusManifest } from '@huddle/world-core'
 import { randomUUID } from 'node:crypto'
-import { Hello, Move, SeatClaim, CallStart, CallInvite, MusicSet, ChatSend, ProfileRefresh, livekitRoomName, type ClientEvents, type ServerEvents, type PeerMove, type CallGrant, type CallState, type ChatMessage } from '@huddle/protocol'
+import { Hello, Move, SeatClaim, CallStart, CallInvite, MusicSet, MusicMeta, StatusSet, Wave, ChatSend, ProfileRefresh, livekitRoomName, type ClientEvents, type ServerEvents, type PeerMove, type CallGrant, type CallState, type ChatMessage } from '@huddle/protocol'
 import { verifyTicket, ticketSecretFromEnv } from '@huddle/protocol/ticket'
 import { WorldState, type Identity } from './state.ts'
 import { memoryMusicStore, mongoMusicStore, type MusicStore } from './music-store.ts'
@@ -40,7 +40,7 @@ export function loadManifest(): CampusManifest {
   return JSON.parse(readFileSync(fileURLToPath(url), 'utf8')) as CampusManifest
 }
 
-type S = Socket<ClientEvents, ServerEvents, Record<string, never>, { who: Identity; ready: boolean; moves: number[]; chats: number[] }>
+type S = Socket<ClientEvents, ServerEvents, Record<string, never>, { who: Identity; ready: boolean; moves: number[]; chats: number[]; metas?: number[] }>
 
 const log = (msg: string, extra: Record<string, unknown> = {}) =>
   // ids and room names only: never positions history, tickets or tokens
@@ -119,13 +119,13 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
         prev.data.ready = false
         prev.disconnect(true)
       }
-      const { member, spawn } = state.join(who, p.data.spawnSeat)
+      const { member, spawn } = state.join(who, p.data.spawnSeat, p.data.status)
       sockets.set(who.id, socket)
       socket.data.ready = true
       socket.join('world')
       placeIn(socket, member.room)
       callRoom(socket, null)
-      ack({ ok: true, welcome: { you: member, peers: state.peers(who.id), seats: Object.fromEntries(state.seats), calls: [...state.calls.values()], music: Object.fromEntries(state.music), spawn } })
+      ack({ ok: true, welcome: { you: member, peers: state.peers(who.id), seats: Object.fromEntries(state.seats), calls: [...state.calls.values()], music: Object.fromEntries(state.music), spawn, now: Date.now() } })
       socket.broadcast.to('world').emit('peer:join', member)
       if (spawn.seat) socket.broadcast.to('world').emit('seat', { seat: spawn.seat, by: who.id })
       log('join', { user: who.id, dev: who.dev, people: state.members.size })
@@ -221,7 +221,10 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       const r = state.invite(who.id, p.data.ids)
       if (!r.ok) return ack(r)
       ack({ ok: true })
-      io.to('world').emit('call', { room: r.call.room, state: r.call })
+      if (r.call.visibility === 'private') io.to('world').emit('call', { room: r.call.room, state: r.call })
+      const at = Date.now()
+      for (const id of r.notify) sockets.get(id)?.emit('call:invited', { from: r.from, room: r.call.room, at })
+      log('call-invite', { user: who.id, room: r.call.room, people: r.notify.length })
     })
     socket.on('call:leave', () => {
       const room = state.callOf(who.id)
@@ -235,12 +238,45 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       if (typeof ack !== 'function' || !socket.data.ready) return
       const p = MusicSet.safeParse(m)
       if (!p.success) return ack({ ok: false, reason: 'bad-request' })
-      const r = state.setMusic(who.id, p.data.room, p.data.url)
+      const r = state.setMusic(who.id, p.data.room, p.data.urls)
       if (!r.ok) return ack(r)
       try { await musicStore.save(p.data.room, r.music) } catch { log('music-save-failed', { room: p.data.room }) }
       ack(r)
       io.to('world').emit('music', { room: p.data.room, music: r.music })
-      log('music-set', { user: who.id, room: p.data.room, provider: r.music?.provider ?? null })
+      log('music-set', { user: who.id, room: p.data.room, links: r.music?.items.length ?? 0 })
+    })
+    // listeners report playlist contents and track lengths; at most 20 reports in 10 seconds
+    socket.on('music:meta', (m) => {
+      if (!socket.data.ready) return
+      const now = Date.now()
+      socket.data.metas = (socket.data.metas ?? []).filter((t) => now - t < 10_000)
+      if (socket.data.metas.length >= 20) return
+      socket.data.metas.push(now)
+      const p = MusicMeta.safeParse(m)
+      if (!p.success) return
+      const music = state.musicMeta(who.id, p.data)
+      if (!music) return
+      void musicStore.save(p.data.room, music).catch(() => log('music-save-failed', { room: p.data.room }))
+      io.to('world').emit('music', { room: p.data.room, music })
+    })
+
+    socket.on('status:set', (b, ack) => {
+      if (typeof ack !== 'function' || !socket.data.ready) return
+      const p = StatusSet.safeParse(b)
+      if (!p.success) return ack({ ok: false, reason: 'bad-request' })
+      const you = state.setStatus(who.id, p.data.status)
+      if (!you) return ack({ ok: false, reason: 'not-joined' })
+      ack({ ok: true })
+      socket.broadcast.to('world').emit('peer:profile', { id: you.id, name: you.name, avatar: you.avatar, role: you.role, status: you.status })
+    })
+    socket.on('wave', (b, ack) => {
+      if (typeof ack !== 'function' || !socket.data.ready) return
+      const p = Wave.safeParse(b)
+      if (!p.success) return ack({ ok: false, reason: 'bad-request' })
+      const r = state.wave(who.id, p.data.to)
+      if (!r.ok) return ack(r)
+      ack({ ok: true })
+      sockets.get(p.data.to)?.emit('waved', { from: r.from, at: Date.now() })
     })
 
     // chat is delivered live and not stored yet; at most 5 messages in 5 seconds
@@ -274,7 +310,7 @@ export function startWorld(cfg: WorldConfig, opts: { port?: number; manifest?: C
       const you = state.updateProfile(who.id, { name: claims.name, avatar: claims.avatar, role: claims.role })
       if (!you) return ack({ ok: false, reason: 'not-joined' })
       ack({ ok: true, you })
-      socket.broadcast.to('world').emit('peer:profile', { id: you.id, name: you.name, avatar: you.avatar, role: you.role })
+      socket.broadcast.to('world').emit('peer:profile', { id: you.id, name: you.name, avatar: you.avatar, role: you.role, status: you.status })
       const room = state.callOf(who.id)
       const call = room ? state.calls.get(room) : undefined
       if (call) io.to('world').emit('call', { room: call.room, state: call })
