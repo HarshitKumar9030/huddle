@@ -1,23 +1,104 @@
 {
- "renderer": "Pillow 13.0.0 load_default(18)",
- "patches": [
-  {
-   "room": "Leighton",
-   "text": "LeCun",
-   "file": "leighton.png",
-   "left": 682,
-   "top": 140,
-   "width": 188,
-   "height": 37
-  },
-  {
-   "room": "Bencho",
-   "text": "Bengio",
-   "file": "bencho.png",
-   "left": 1954,
-   "top": 140,
-   "width": 188,
-   "height": 37
-  }
- ]
+  "renderer": "Zenith pixel lettering",
+  "patches": [
+    {
+      "room": "Leighton",
+      "text": "LeCun",
+      "file": "leighton.png",
+      "left": 682,
+      "top": 140,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Bencho",
+      "text": "Bengio",
+      "file": "bencho.png",
+      "left": 1954,
+      "top": 140,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Hinton",
+      "text": "Hinton",
+      "file": "hinton.png",
+      "left": 3226,
+      "top": 140,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Focus Pod 1",
+      "text": "Pod 01",
+      "file": "focus-pod-1.png",
+      "left": 438,
+      "top": 1692,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Focus Pod 2",
+      "text": "Pod 02",
+      "file": "focus-pod-2.png",
+      "left": 1278,
+      "top": 1692,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Focus Pod 3",
+      "text": "Pod 03",
+      "file": "focus-pod-3.png",
+      "left": 2630,
+      "top": 1692,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Focus Pod 4",
+      "text": "Pod 04",
+      "file": "focus-pod-4.png",
+      "left": 3470,
+      "top": 1692,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Zenith Office",
+      "text": "Main Office",
+      "file": "zenith-office.png",
+      "left": 438,
+      "top": 2732,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Innovation Lab",
+      "text": "Innovation Lab",
+      "file": "innovation-lab.png",
+      "left": 1278,
+      "top": 2732,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Neural Lab",
+      "text": "Neural Lab",
+      "file": "neural-lab.png",
+      "left": 2630,
+      "top": 2732,
+      "width": 188,
+      "height": 37
+    },
+    {
+      "room": "Makers Lab",
+      "text": "Makers Lab",
+      "file": "makers-lab.png",
+      "left": 3470,
+      "top": 2732,
+      "width": 188,
+      "height": 37
+    }
+  ]
 }

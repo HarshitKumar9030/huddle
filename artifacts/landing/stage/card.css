@@ -1,0 +1,5 @@
+.quad {background:url('./quad.png') center 56% /cover;container-type:inline-size;overflow:hidden;
+.student {position:absolute;transform:translate(-50%,-100%);width:48px;height:60px;background-size:400% 400%;image-rendering:pixelated;}
+.student>* {position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding:3px 8px;background:#17172a;color:white;border-radius:7px;font:600 13px/18px system-ui;}
+@container(max-width:600px){.student{width:32px;height:40px}.student>*{font-size:11px;padding:1px 5px}.p12,.p230{left:17%!important}.p101,.p6{left:83%!important}.p45{display:none}}
+}

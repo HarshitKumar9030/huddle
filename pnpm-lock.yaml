@@ -180,6 +180,12 @@ importers:
       '@huddle/world-core':
         specifier: workspace:*
         version: link:../../packages/world-core
+      '@pikaicons/core-free':
+        specifier: 0.2.1
+        version: 0.2.1
+      '@pikaicons/react':
+        specifier: 0.1.0
+        version: 0.1.0(react@19.3.1)
       geist:
         specifier: 1.10.0
         version: 1.10.0(next@16.5.3(@playwright/test@1.66.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
@@ -910,6 +916,14 @@ packages:
 
   '@oxc-project/types@0.163.0':
     resolution: {integrity: sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w==}
+
+  '@pikaicons/core-free@0.2.1':
+    resolution: {integrity: sha512-9L9fY+xTXDG+INFlziJKauzramfja2XBcg8F5oHjviNMUdrhzwkQN8whX/tN9t7LQRmr5/eFTFFE7vlxoHG5rA==}
+
+  '@pikaicons/react@0.1.0':
+    resolution: {integrity: sha512-nsYPlDDKFCp34oRuVGGVTddOf+7iQpDR3Gue96ofLm6/TRsnRQpYkLhNZ0DrGcwXFe19WBhVKk+FaW9bHdEwwA==}
+    peerDependencies:
+      react: '>=17'
 
   '@playwright/test@1.66.1':
     resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
@@ -2161,6 +2175,12 @@ snapshots:
       '@node-rs/argon2-win32-x64-msvc': 2.2.2
 
   '@oxc-project/types@0.163.0': {}
+
+  '@pikaicons/core-free@0.2.1': {}
+
+  '@pikaicons/react@0.1.0(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@playwright/test@1.66.1':
     dependencies:
