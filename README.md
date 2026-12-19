@@ -32,6 +32,8 @@ That runs the web app (port 3100) and the world server (port 3101). Open http://
 
 Sit at a seat and choose **Start here next time** to enter at that seat; if someone is in it, you start at the nearest free seat in the same room. In any room, **Start a call** opens a call for that room, and anyone who walks in sees **Join**. The microphone and camera stay off until you turn them on, and leaving the room leaves the call.
 
+The profile menu has **Edit profile** and, in development only, a **Role** switch (member, moderator, admin) so you can try everything locally. Moderators and admins can start **private** meetings that only invited people hear. Walking into a room with a public meeting lets you hear it before joining. Admins can give a room **music** from a YouTube or Spotify link, which pauses whenever a meeting is audible. **Chat** has room, call and campus-wide channels.
+
 Controls: `WASD` / arrows walk · click or tap to walk · click a chair to sit · `E` sit/stand · `/` or `⌘K` search · `P` places list · `C` recenter · `+`/`−` zoom · `M` minimap · `F` developer overlay · `?` shortcuts · `Esc` closes the top surface.
 
 ## Checks

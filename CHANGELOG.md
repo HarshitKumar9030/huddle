@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-12-19 · profiles, roles, room audio, chat, new landing
+
+- **Edit profile**: change your display name and avatar from the profile menu; everyone sees it at once (development guests keep it on this browser until accounts exist).
+- **Roles**: admin, moderator and member travel in the signed ticket, never from the browser. A development-only role switch in the profile menu lets you try each; production refuses it.
+- **Private meetings**: admins and moderators can start an invite-only meeting and invite more people from the call. Others in the room see that one is on and hear nothing; the server never issues them media access.
+- **Hear the room**: walking into a room with a public meeting (or a private one you're invited to) plays it, listen-only, until you join or leave. The sound toggle covers it.
+- **Room music**: admins set a YouTube or Spotify link per room; the server keeps only provider, kind and id, and stores it in MongoDB (memory in development without it). It plays when no meeting is audible, pauses for meetings, and anyone can turn it off on their own device. Spotify needs a click to play (its embeds can't autoplay).
+- **Chat**: room, call and campus-wide channels over the existing live connection, rate limited, with an unread badge. Messages are not stored yet; persistence arrives with the chat milestone.
+- **Full-screen calls**: expand the tile strip into a grid that fills the window, Esc to return.
+- **Landing page** rebuilt: headline and live campus preview with Campus, Meetings and Chat scenes that play through on their own, a features grid and an open-source section. No ratings or awards are claimed.
+- **Theme switch**: the sun and moon now morph into each other; the squiggle wipe still carries the page change.
+
 ## 0.2.0 — 2026-12-19 · live campus, start seats, room calls
 
 - **World server** (`apps/world`, Socket.IO): one authority for position, room, seats, spawn and calls. The browser proposes; the server checks speed and walls and corrects. Movement fans out at 10 Hz; a reconnect within a minute resumes where you were; a newer tab replaces an older one. Positions are kept in memory only, never recorded.
