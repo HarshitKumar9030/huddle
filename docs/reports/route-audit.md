@@ -1,6 +1,6 @@
-# Route audit — zenith-3.1-fd812268e4
+# Route audit — zenith-3.1-313ddfff51
 
-Generated 2026-12-18T18:08:27.537Z in 2.3 s. Every route below was walked tick by tick with the player movement integrator (60 Hz, 210 px/s, foot collider 10×6 px). Nothing is teleported.
+Generated 2026-12-19T04:26:58.146Z in 2.3 s. Every route below was walked tick by tick with the player movement integrator (60 Hz, 210 px/s, foot collider 10×6 px). Nothing is teleported.
 
 **Result: PASS**
 

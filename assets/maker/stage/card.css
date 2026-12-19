@@ -1,0 +1,8 @@
+.maker-scene {
+ overflow:hidden;background:#f1ddbb;
+ .basin {position:absolute;left:46%;top:12px;width:320px;height:283px;background:url('./fountain.png') center/contain no-repeat;image-rendering:pixelated}
+ .person {position:absolute;left:calc(27% - 48px);bottom:54px;width:96px;height:120px;background:url('./harshit.png') center/contain no-repeat;image-rendering:pixelated}
+ .person::before {content:'';position:absolute;z-index:-1;bottom:0;left:18px;width:60px;height:15px;border-radius:50%;background:#99745166}
+ .credit {position:absolute;top:78px;left:27%;transform:translateX(-50%);background:#25233e;color:#fff9e9;font-size:15px;letter-spacing:-.02em;font-weight:650;line-height:21px;padding:10px 16px;border-radius:14px;white-space:nowrap}
+ .credit::after {content:'';position:absolute;bottom:-7px;left:calc(50% - 7px);border-top:8px solid #25233e;border-inline:7px solid transparent}
+}

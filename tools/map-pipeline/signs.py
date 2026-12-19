@@ -1,76 +1,133 @@
-"""Room sign revisions for the V3 campus art.
+"""Generate original enamel wayfinding signs. Run with Pillow, then pnpm assets."""
 
-Re-draws a building's plaque with exactly the drawing code campus.py used
-(same plaque, star, gold rule and Pillow default font) and saves only the
-plaque as a patch. build.mjs composites the patches over layers/buildings.png;
-the vendored originals stay untouched.
-
-    python3 -m venv .venv && .venv/bin/pip install pillow
-    .venv/bin/python tools/map-pipeline/signs.py
-
-The script first re-renders every existing sign and requires a pixel-exact
-match with the original layer, so a font or Pillow difference is caught
-instead of shipping a mismatched sign.
-"""
-from PIL import Image, ImageDraw, ImageFont
-from pathlib import Path
 import json
+from pathlib import Path
+from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parents[2]
-V3 = ROOT / 'assets/zenith/campus-v3'
-OUT = ROOT / 'assets/revisions/signs'
-K = '#293955'; W = '#fff4ce'; gold = '#ffbe58'
+assets = Path(__file__).resolve().parents[2] / "assets"
+src = assets / "zenith/campus-v3"
+out = assets / "revisions/signs"
+out.mkdir(parents=True, exist_ok=True)
+campus = json.loads((src / "campus.json").read_text())
+layer = Image.open(src / "layers/buildings.png")
+# Seven rows per character, one hexadecimal number per row. Narrow I and 1.
+letters = {
+    "A": "0e11111f111111",
+    "B": "1e11111e11111e",
+    "C": "0f10101010100f",
+    "D": "1e11111111111e",
+    "E": "1f10101e10101f",
+    "F": "1f10101e101010",
+    "G": "0f10101711110f",
+    "H": "1111111f111111",
+    "I": "07020202020207",
+    "K": "11121418141211",
+    "L": "1010101010101f",
+    "M": "111b1515111111",
+    "N": "11191515131111",
+    "O": "0e11111111110e",
+    "P": "1e11111e101010",
+    "R": "1e11111e141211",
+    "S": "0f10100e01011e",
+    "T": "1f040404040404",
+    "U": "1111111111110e",
+    "V": "11111111110a04",
+    "Z": "1f01020408101f",
+    "0": "0e11131519110e",
+    "1": "02060202020207",
+    "2": "1e01010e10101f",
+    "3": "1e01010e01011e",
+    "4": "02060a121f0202",
+    " ": "00000000000000",
+}
+# Wider double-stroke display type for the arch.
+display = {
+    "Z": "7f7f070e1c38707f7f",
+    "E": "7f7f60607c60607f7f",
+    "N": "6373737b6b6f676763",
+    "I": "3f3f0c0c0c0c0c3f3f",
+    "T": "ffff18181818181818",
+    "H": "636363637f63636363",
+    "S": "3e7f60603e03037f3e",
+    "C": "1f3f70606060703f1f",
+    "O": "3e7f63636363637f3e",
+    "L": "606060606060607f7f",
+    "F": "7f7f60607c60606060",
+    "A": "1c3e6363637f7f6363",
+    " ": "000000000000000000",
+}
+dark = "#172440"
+navy = "#233655"
+edge = "#516886"
+gold = "#ffcb6a"
+white = "#fff5d9"
 
-# room source name -> new sign text. Internal room ids never change.
-REVISIONS = {'Leighton': 'LeCun', 'Bencho': 'Bengio'}
 
-campus = json.loads((V3 / 'campus.json').read_text())
-layer = Image.open(V3 / 'layers/buildings.png').convert('RGBA')
-
-
-def plaque(room, text):
-    """Return (patch, left, top) for a room's sign, drawn like campus.py."""
-    x0, y0 = room['origin']
-    cx = room['door'][0] - x0
-    left, top, w, h = x0 + cx - 94, y0 + 12, 188, 37
-    bg = layer.getpixel((x0 + cx, y0 + 10))
-    im = Image.new('RGBA', (w, h))
-    g = ImageDraw.Draw(im)
-    ox = cx - 94  # room-local x of patch origin
-    q = lambda x, y, ww, hh: (x - ox, y - 12, x - ox + ww - 1, y - 12 + hh - 1)
-    g.rectangle(q(cx - 94, 12, 188, 37), bg)
-    g.rounded_rectangle(q(cx - 90, 12, 180, 37), 7, K)
-    g.rectangle(q(cx - 73, 46, 146, 2), gold)
-    sx, sy, a = cx - 73 - ox, 30 - 12, 9
-    g.polygon([(sx, sy - a), (sx + 2, sy - 2), (sx + a, sy), (sx + 2, sy + 2), (sx, sy + a), (sx - 2, sy + 2), (sx - a, sy), (sx - 2, sy - 2)], gold)
-    font = ImageFont.load_default(size=18)
-    g.text((cx + 9 - ox, 29 - 12), text, anchor='mm', font=font, fill=W, stroke_width=1, stroke_fill=W)
-    return im, left, top
+def lettering(draw, title, cx, cy, gate=False):
+    font = display if gate else letters
+    rows = [bytes.fromhex(font[c]) for c in title.upper()]
+    widths = [max(r).bit_length() or (4 if gate else 3) for r in rows]
+    gap = 2
+    x = cx - (sum(widths) * 2 + (len(rows) - 1) * gap) // 2
+    y = cy - len(rows[0])
+    left = x
+    for glyph, w in zip(rows, widths):
+        for j, bits in enumerate(glyph):
+            for k in range(w):
+                if bits & (1 << (w - 1 - k)):
+                    u, v = x + 2 * k, y + 2 * j
+                    draw.rectangle((u, v + 1, u + 1, v + 2), dark)
+                    draw.rectangle((u, v, u + 1, v + 1), white)
+        x += w * 2 + gap
+    return left
 
 
-def sign_text(name):
-    return name.replace('Zenith Office', 'Main Office').replace('Focus Pod ', 'Pod 0')
+def border(d, x, y, w, h, accent):
+    d.rounded_rectangle((x, y, x + w - 1, y + h - 1), 7, dark)
+    d.rounded_rectangle((x + 1, y + 1, x + w - 2, y + h - 4), 6, navy)
+    d.line((x + 8, y + 1, x + w - 9, y + 1), edge)
+    # One recessed colour tab identifies the area.
+    d.rounded_rectangle(
+        (x + w // 2 - 12, y + h - 5, x + w // 2 + 11, y + h - 3), 1, accent
+    )
 
 
-# 1. prove the renderer matches the original art
-for room in campus['rooms']:
-    im, left, top = plaque(room, sign_text(room['name']))
-    orig = layer.crop((left, top, left + im.width, top + im.height))
-    if im.tobytes() != orig.tobytes():
-        diff = sum(a != b for a, b in zip(im.tobytes(), orig.tobytes()))
-        raise SystemExit(f"Renderer does not reproduce the '{room['name']}' sign ({diff} bytes differ). Check the Pillow version.")
-print(f"verified: re-rendered {len(campus['rooms'])} original signs pixel for pixel")
+gate = Image.open(src / "outdoors/main-gate.png").convert("RGBA")
+d = ImageDraw.Draw(gate)
+border(d, 27, 0, 374, 61, gold)
+left = lettering(d, "Zenith School of AI", 214, 30, True)
+assert left >= 73, left
+for x in (48, 378):
+    d.ellipse((x - 2, 28, x + 2, 32), gold)
+gate.save(out / "main-gate.png")
 
-# 2. write patches
-OUT.mkdir(parents=True, exist_ok=True)
-manifest = []
-for room in campus['rooms']:
-    if room['name'] not in REVISIONS:
-        continue
-    text = REVISIONS[room['name']]
-    im, left, top = plaque(room, text)
-    slug = Path(room['file']).stem
-    im.save(OUT / f'{slug}.png')
-    manifest.append({'room': room['name'], 'text': text, 'file': f'{slug}.png', 'left': left, 'top': top, 'width': im.width, 'height': im.height})
-(OUT / 'signs.json').write_text(json.dumps({'renderer': 'Pillow ' + Image.__version__ + ' load_default(18)', 'patches': manifest}, indent=1))
-print('wrote', [m['text'] for m in manifest])
+patches = []
+for room in campus["rooms"]:
+    name = room["name"]
+    title = {
+        "Leighton": "LeCun",
+        "Bencho": "Bengio",
+        "Zenith Office": "Main Office",
+    }.get(name, name).replace("Focus Pod ", "Pod 0")
+    x, y = room["door"][0] - 94, room["origin"][1] + 12
+    im = Image.new("RGBA", (188, 37), layer.getpixel((x + 94, y - 2)))
+    d = ImageDraw.Draw(im)
+    accent = (
+        "#89ddce"
+        if title.startswith("Pod")
+        else "#ffb398"
+        if title.endswith("Lab")
+        else gold
+    )
+    border(d, 2, 0, 184, 37, accent)
+    margin = lettering(d, title, 94, 18)
+    assert margin >= 10, title
+    file = Path(room["file"]).name
+    im.save(out / file)
+    patches.append(
+        dict(room=name, text=title, file=file, left=x, top=y, width=188, height=37)
+    )
+(out / "signs.json").write_text(
+    json.dumps(dict(renderer="Zenith pixel lettering", patches=patches), indent=2)
+    + "\n"
+)
