@@ -54,3 +54,28 @@ describe('room music links', () => {
     expect(musicEmbedUrl({ provider: 'spotify', kind: 'album', id: '37i9dQZF1DXcBWIGoYBM5M' })).toBe('https://open.spotify.com/embed/album/37i9dQZF1DXcBWIGoYBM5M?theme=0')
   })
 })
+
+import { musicPosition, MusicMeta } from '../src/index.ts'
+describe('room music clock', () => {
+  const yt = (id: string, kind: 'video' | 'playlist' = 'video') => ({ provider: 'youtube' as const, kind, id })
+  const A = 'aaaaaaaaaaa', B = 'bbbbbbbbbbb', C = 'ccccccccccc', L = 'PLxxxxxxxxxxxx'
+  const base = { setAt: 0, lists: {} as Record<string, string[]>, lengths: {} as Record<string, number> }
+  it('keeps running with nobody listening and wraps round the queue', () => {
+    const m = { ...base, items: [yt(A), yt(B)], lengths: { [A]: 100, [B]: 50 } }
+    expect(musicPosition(m, 30_000)).toEqual({ at: 'play', video: A, index: 0, offset: 30 })
+    expect(musicPosition(m, 120_000)).toEqual({ at: 'play', video: B, index: 1, offset: 20 })
+    // two and a half hours later it is still exact
+    expect(musicPosition(m, (150 * 60 + 110) * 1000)).toEqual({ at: 'play', video: B, index: 1, offset: 10 })
+  })
+  it('asks the player for what it does not know yet', () => {
+    expect(musicPosition({ ...base, items: [yt(L, 'playlist')] }, 5000)).toEqual({ at: 'need-list', list: L })
+    const m = { ...base, items: [yt(L, 'playlist'), yt(C)], lists: { [L]: [A, B] }, lengths: { [A]: 10 } }
+    expect(musicPosition(m, 25_000)).toEqual({ at: 'need-length', video: B, index: 1, offset: 15 })
+    expect(musicPosition(m, 4_000)).toEqual({ at: 'play', video: A, index: 0, offset: 4 })
+  })
+  it('refuses odd metadata', () => {
+    expect(MusicMeta.safeParse({ room: 'r', lengths: { [A]: 0 } }).success).toBe(false)
+    expect(MusicMeta.safeParse({ room: 'r', lengths: { 'not an id': 5 } }).success).toBe(false)
+    expect(MusicMeta.safeParse({ room: 'r', lists: { [L]: [A, B] }, lengths: { [A]: 212.4 } }).success).toBe(true)
+  })
+})
