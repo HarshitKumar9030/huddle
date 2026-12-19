@@ -1,0 +1,43 @@
+# Production data and media services for one VM. Mongo and Redis listen on 127.0.0.1 only;
+# LiveKit uses the host network so its UDP media ports and TURN work.
+#   docker compose -f deploy/compose.yml up -d --wait
+name: huddle-prod
+
+services:
+  mongo:
+    image: mongo:8.2
+    restart: unless-stopped
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27017", "--quiet"]
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      # initiates the single-node replica set on first boot, then reports PRIMARY
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] }).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 5s
+
+  redis:
+    image: redis:8.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  livekit:
+    image: livekit/livekit-server:v1.10.1
+    restart: unless-stopped
+    network_mode: host
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - /etc/huddle/livekit.yaml:/etc/livekit.yaml:ro
+      # TURN/TLS uses the certificate Caddy obtains for the turn host (see docs/deploy-vm.md)
+      - /var/lib/caddy/.local/share/caddy/certificates:/certs:ro
+
+volumes:
+  mongo-data:

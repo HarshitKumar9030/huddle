@@ -46,6 +46,10 @@ The web app runs on port 3100 and the world server on 3101. Docker starts MongoD
 
 To rename the school, set `NEXT_PUBLIC_HUDDLE_ORG_NAME` in `.env.local` and restart the web app. To change the campus itself, see [Rebuilding the map](#rebuilding-the-map).
 
+## Deploy
+
+To run Huddle for a school on one Linux server (HTTPS, email sign-in, calls and backups), follow [docs/deploy-vm.md](docs/deploy-vm.md). People sign in with an emailed link. Owners manage members, roles and invitations in the ops panel at `/ops`.
+
 ## Controls
 
 | Action | Keys or pointer |

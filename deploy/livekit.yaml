@@ -1,0 +1,21 @@
+# /etc/huddle/livekit.yaml (readable by root only). Replace example.edu and every value marked CHANGE.
+port: 7880              # signalling; Caddy proxies https://livekit.campus.example.edu to it
+bind_addresses: ["127.0.0.1"]
+rtc:
+  tcp_port: 7881        # media over TCP when UDP is blocked
+  port_range_start: 50000
+  port_range_end: 60000
+  use_external_ip: true
+keys:
+  # API key: API secret. Generate the secret with: openssl rand -base64 32
+  CHANGE_KEY_NAME: CHANGE_SECRET_AT_LEAST_32_CHARACTERS
+turn:
+  # relay for people behind strict firewalls; credentials are minted per session, never in the browser bundle
+  enabled: true
+  domain: turn.campus.example.edu
+  udp_port: 3478
+  tls_port: 5349
+  cert_file: /certs/acme-v02.api.letsencrypt.org-directory/turn.campus.example.edu/turn.campus.example.edu.crt
+  key_file: /certs/acme-v02.api.letsencrypt.org-directory/turn.campus.example.edu/turn.campus.example.edu.key
+logging:
+  level: info

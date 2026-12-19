@@ -1,0 +1,19 @@
+# /etc/systemd/system/huddle-world.service
+[Unit]
+Description=Huddle world server (presence, chat, room music)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=huddle
+WorkingDirectory=/opt/huddle/apps/world
+EnvironmentFile=/etc/huddle/huddle.env
+ExecStart=/usr/bin/env pnpm start
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

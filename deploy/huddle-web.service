@@ -1,0 +1,20 @@
+# /etc/systemd/system/huddle-web.service
+[Unit]
+Description=Huddle web app
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=huddle
+WorkingDirectory=/opt/huddle/apps/web
+EnvironmentFile=/etc/huddle/huddle.env
+ExecStart=/opt/huddle/node_modules/.bin/next start --port 3100 --hostname 127.0.0.1
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/huddle/apps/web/.next
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

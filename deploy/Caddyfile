@@ -1,0 +1,28 @@
+# /etc/caddy/Caddyfile. Caddy gets and renews HTTPS certificates on its own.
+# Replace example.edu with your own domain throughout.
+
+campus.example.edu {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3100
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self)"
+		-Server
+	}
+}
+
+world.campus.example.edu {
+	# Socket.IO: Caddy passes websocket upgrades through on its own
+	reverse_proxy 127.0.0.1:3101
+}
+
+livekit.campus.example.edu {
+	reverse_proxy 127.0.0.1:7880
+}
+
+# Only here so Caddy obtains a certificate LiveKit's TURN/TLS can use
+turn.campus.example.edu {
+	respond "Huddle TURN relay" 200
+}
