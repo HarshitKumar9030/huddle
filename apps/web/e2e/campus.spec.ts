@@ -149,6 +149,36 @@ test.describe('explorable campus', () => {
     expect((await snap(page)).routing).toBe(true)
   })
 
+  test('places and map share one side slot with a single active switch', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 820 })
+    await enter(page)
+    const pressed = () => page.locator('.dock-seg [aria-pressed="true"]')
+    await expect(page.getByTestId('minimap')).toBeVisible()
+    await expect(pressed()).toHaveCount(1)
+    await page.getByTestId('places-toggle').click()
+    await expect(page.getByTestId('places')).toBeVisible()
+    await expect(page.getByTestId('minimap')).toHaveCount(0) // leaves after its close animation
+    await expect(pressed()).toHaveAttribute('data-testid', 'places-toggle')
+    await page.getByTestId('minimap-toggle').click()
+    await expect(page.getByTestId('places')).toHaveCount(0)
+    await expect(page.getByTestId('minimap')).toBeVisible()
+    await page.getByTestId('minimap-toggle').click()
+    await expect(page.getByTestId('minimap')).toHaveCount(0)
+    await expect(pressed()).toHaveCount(0)
+  })
+
+  test('profile menu opens, lists account actions, and closes on Escape', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 820 })
+    await enter(page)
+    await page.getByTestId('profile-trigger').click()
+    const menu = page.getByTestId('profile-menu')
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: /Sign out/ })).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(page.getByTestId('profile-trigger')).toHaveAttribute('aria-expanded', 'false')
+  })
+
   test('screenshots: fountain, pod, lounge', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'captures once')
     await enter(page)

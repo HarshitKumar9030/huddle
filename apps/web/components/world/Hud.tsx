@@ -10,6 +10,7 @@ import { setSoundPrefs, play } from '@/lib/sfx'
 import { useSoundPrefs } from '@/components/SoundLayer'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { site } from '@/lib/site'
+import { ProfileMenu } from './ProfileMenu'
 
 type S = Store<WorldUI>
 
@@ -45,7 +46,7 @@ export function TextSwap({ name, className = 'place-zone' }: { name: string; cla
   )
 }
 
-export function TopBar({ store, identity, avatarSheet, onSearch }: { store: S; identity: DevIdentity; avatarSheet: string; onSearch: () => void }) {
+export function TopBar({ store, identity, avatarSheet, onSearch, onHelp }: { store: S; identity: DevIdentity; avatarSheet: string; onSearch: () => void; onHelp: () => void }) {
   const zoneName = useStore(store, (s) => s.zoneName)
   const capacity = useStore(store, (s) => s.roomCapacity)
   const roomId = useStore(store, (s) => s.roomId)
@@ -76,13 +77,7 @@ export function TopBar({ store, identity, avatarSheet, onSearch }: { store: S; i
         <span>Search places</span>
         <kbd>/</kbd>
       </button>
-      <div className="dev-chip" title={identity.label}>
-        <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: '50%', background: `#3a3860 url(${avatarSheet}) 2px 0 no-repeat`, imageRendering: 'pixelated', flex: 'none' }} />
-        <div>
-          <b>{identity.displayName}</b>
-          <small>Development identity · local only</small>
-        </div>
-      </div>
+      <ProfileMenu identity={identity} avatarSheet={avatarSheet} onHelp={onHelp} />
     </div>
   )
 }
@@ -150,9 +145,10 @@ export function SeatPrompt({ store, engine }: { store: S; engine: CampusEngine }
   )
 }
 
-export function Dock({ store, engine, placesOpen, onPlaces, onHelp }: { store: S; engine: CampusEngine; placesOpen: boolean; onPlaces: () => void; onHelp: () => void }) {
+export type SideView = 'places' | 'map' | null
+
+export function Dock({ store, engine, view, onView, onHelp }: { store: S; engine: CampusEngine; view: SideView; onView: (v: SideView) => void; onHelp: () => void }) {
   const zoom = useStore(store, (s) => s.zoom)
-  const minimap = useStore(store, (s) => s.minimap)
   const sitting = useStore(store, (s) => !!s.sitting)
   const sound = useSoundPrefs()
   const refocus = () => engine.focusCanvas()
@@ -165,10 +161,25 @@ export function Dock({ store, engine, placesOpen, onPlaces, onHelp }: { store: S
       <button className="icon-btn" onClick={() => { engine.zoomBy(1); refocus() }} aria-label="Zoom in (+)" title="Zoom in (+)" disabled={zoom >= 3}><Plus size={20} /></button>
       <div className="dock-sep" aria-hidden="true" />
       <button className="icon-btn" aria-pressed={sitting} onClick={() => { engine.toggleSit(); refocus() }} aria-label={sitting ? 'Stand up (E)' : 'Sit on the nearest seat (E)'} title={sitting ? 'Stand up (E)' : 'Sit (E)'}><Armchair size={20} /></button>
-      <button className="icon-btn" aria-pressed={placesOpen} onClick={onPlaces} aria-label="Places directory (P)" title="Places (P)" data-testid="places-toggle"><LayoutList size={20} /></button>
-      <button className="icon-btn" aria-pressed={minimap} onClick={() => { store.set({ minimap: !minimap }); refocus() }} data-sfx="switch" aria-label="Minimap (M)" title="Minimap (M)"><MapIcon size={20} /></button>
+      <div className="dock-seg" role="group" aria-label="Side panel">
+        {([['places', 'Places directory (P)', 'Places (P)', <LayoutList key="i" size={20} />], ['map', 'Minimap (M)', 'Map (M)', <MapIcon key="i" size={20} />]] as const).map(([v, label, title, icon]) => (
+          <button
+            key={v}
+            className="icon-btn seg-btn"
+            aria-pressed={view === v}
+            onClick={() => { onView(view === v ? null : v); if (v === 'map') refocus() }}
+            data-sfx="switch"
+            aria-label={label}
+            title={title}
+            data-testid={v === 'places' ? 'places-toggle' : 'minimap-toggle'}
+          >
+            {view === v && <motion.span layoutId="dock-seg-pill" className="seg-pill" transition={{ duration: DUR.open, ease: EASE.smoothOut }} />}
+            <span className="seg-icon">{icon}</span>
+          </button>
+        ))}
+      </div>
       <button
-        className="icon-btn"
+        className="icon-btn plain"
         aria-pressed={!sound.muted}
         onClick={() => { const m = !sound.muted; setSoundPrefs({ muted: m }); if (!m) play('switch'); refocus() }}
         aria-label={sound.muted ? 'Turn sound on' : 'Mute sound'}

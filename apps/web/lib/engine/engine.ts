@@ -227,6 +227,9 @@ export class CampusEngine {
   }
 
   setNameTag(el: HTMLElement | null) { this.tagEl = el }
+  /** remaining waypoints of the current walk, for the minimap */
+  get route(): readonly [number, number][] { return this.path }
+
   onFrame(f: Listener) { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   focusCanvas() { this.app.canvas?.focus({ preventScroll: true }) }
 

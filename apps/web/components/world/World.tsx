@@ -4,7 +4,7 @@ import { AnimatePresence, MotionConfig } from 'motion/react'
 import { CampusEngine } from '@/lib/engine/engine'
 import { createStore, initialWorldUI, useStore, type WorldUI } from '@/lib/store'
 import type { DevIdentity } from '@/lib/dev-identity'
-import { TopBar, Dock, SeatPrompt, NoticeToast, RouteChip } from './Hud'
+import { TopBar, Dock, SeatPrompt, NoticeToast, RouteChip, type SideView } from './Hud'
 import { Minimap } from './Minimap'
 import { Joystick } from './Joystick'
 import { Palette } from './Palette'
@@ -60,6 +60,20 @@ export default function World({ identity }: { identity: DevIdentity }) {
     prevCount.current = surfaces.length
   }, [surfaces.length])
 
+  // the side area shows one view at a time: the places list or the map
+  const placesOpen = surfaces.includes('places')
+  const view: SideView = placesOpen ? 'places' : minimap ? 'map' : null
+  const setView = useCallback((v: SideView) => {
+    setSurfaces((s) => (v === 'places' ? [...s.filter((x) => x !== 'places'), 'places'] : s.filter((x) => x !== 'places')))
+    store.set({ minimap: v === 'map' })
+  }, [store])
+  // M (engine shortcut, palette) turning the map on takes over from the places list
+  const prevMini = useRef(minimap)
+  useEffect(() => {
+    if (minimap && !prevMini.current && placesOpen) setSurfaces((s) => s.filter((x) => x !== 'places'))
+    prevMini.current = minimap
+  }, [minimap, placesOpen])
+
   // modal surfaces own the keyboard; panels do not
   const modalOpen = surfaces.includes('palette') || surfaces.includes('help')
   useEffect(() => { store.set({ inputLocked: modalOpen }) }, [modalOpen, store])
@@ -70,7 +84,6 @@ export default function World({ identity }: { identity: DevIdentity }) {
     setSurfaces((v) => v.filter((x) => x !== s))
     requestAnimationFrame(() => engine?.focusCanvas())
   }, [engine])
-  const toggle = useCallback((s: Surface) => setSurfaces((v) => (v.includes(s) ? v.filter((x) => x !== s) : [...v, s])), [])
 
   // global shortcuts: "/" or ⌘K opens search, "?" opens help, Escape closes the topmost surface
   useEffect(() => {
@@ -86,11 +99,11 @@ export default function World({ identity }: { identity: DevIdentity }) {
       if (typing || modalOpen) return
       if (e.key === '/') { e.preventDefault(); open('palette') }
       else if (e.key === '?') { e.preventDefault(); open('help') }
-      else if (e.key.toLowerCase() === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggle('places') }
+      else if (e.key.toLowerCase() === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setView(placesOpen ? null : 'places') }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [surfaces, open, close, toggle, modalOpen])
+  }, [surfaces, open, close, modalOpen, setView, placesOpen])
 
   return (
     <MotionConfig reducedMotion="user">
@@ -102,20 +115,20 @@ export default function World({ identity }: { identity: DevIdentity }) {
 
         {status === 'ready' && engine && (
           <>
-            <TopBar store={store} identity={identity} avatarSheet={avatarSheet} onSearch={() => open('palette')} />
+            <TopBar store={store} identity={identity} avatarSheet={avatarSheet} onSearch={() => open('palette')} onHelp={() => open('help')} />
             <RoomBanner store={store} engine={engine} />
             <RouteChip store={store} engine={engine} />
             <NoticeToast store={store} />
             <SeatPrompt store={store} engine={engine} />
-            <Dock store={store} engine={engine} placesOpen={surfaces.includes('places')} onPlaces={() => toggle('places')} onHelp={() => open('help')} />
-            {minimap && !surfaces.includes('places') && <Minimap engine={engine} store={store} />}
+            <Dock store={store} engine={engine} view={view} onView={setView} onHelp={() => open('help')} />
             {touch && <Joystick engine={engine} />}
             {debug && <DevPanel engine={engine} store={store} />}
             <AnimatePresence>
-              {surfaces.includes('places') && <Places key="places" engine={engine} store={store} onClose={() => close('places')} />}
+              {view === 'places' && <Places key="places" engine={engine} store={store} onClose={() => close('places')} />}
+              {view === 'map' && <Minimap key="map" engine={engine} store={store} />}
             </AnimatePresence>
             <AnimatePresence>
-              {surfaces.includes('palette') && <Palette key="palette" engine={engine} store={store} onClose={() => close('palette')} onPlaces={() => { close('palette'); open('places') }} onHelp={() => { close('palette'); open('help') }} />}
+              {surfaces.includes('palette') && <Palette key="palette" engine={engine} store={store} onClose={() => close('palette')} onPlaces={() => { close('palette'); setView('places') }} onHelp={() => { close('palette'); open('help') }} />}
             </AnimatePresence>
             <AnimatePresence>
               {surfaces.includes('help') && <Help key="help" onClose={() => close('help')} />}
