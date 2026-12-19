@@ -1,0 +1,25 @@
+{
+  "name": "@huddle/data",
+  "private": true,
+  "type": "module",
+  "description": "Huddle data model, capabilities, MongoDB index specs, migration runner and repositories.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./mongo": "./src/mongo/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "migrate": "node --experimental-strip-types scripts/migrate.ts"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "@types/node": "24.19.5"
+  },
+  "dependencies": {
+    "mongodb": "7.10.1",
+    "@huddle/auth": "workspace:*"
+  }
+}
