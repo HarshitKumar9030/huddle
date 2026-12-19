@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { devIdentityAvailable } from '@/lib/dev-identity'
-import { ArrivalHero, type ArrivalStats } from '@/components/arrival/ArrivalHero'
+import { Landing, type LandingStats } from '@/components/landing/Landing'
 
-function campus(): { version: string; stats: ArrivalStats } | null {
+function campus(): { version: string; stats: LandingStats } | null {
   try {
     const pub = path.join(process.cwd(), 'public')
     const cur = JSON.parse(fs.readFileSync(path.join(pub, 'campus/current.json'), 'utf8')) as { version: string; manifest: string }
@@ -16,5 +16,5 @@ function campus(): { version: string; stats: ArrivalStats } | null {
 
 export default function Home() {
   const c = campus()
-  return <ArrivalHero dev={devIdentityAvailable()} version={c?.version ?? null} stats={c?.stats ?? null} />
+  return <Landing dev={devIdentityAvailable()} version={c?.version ?? null} stats={c?.stats ?? null} />
 }
