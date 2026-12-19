@@ -35,3 +35,22 @@ describe('messages', () => {
     expect(Move.safeParse({ seq: 1, x: 1, y: 1, facing: 'sideways', moving: true }).success).toBe(false)
   })
 })
+
+import { parseMusicUrl, musicEmbedUrl } from '../src/index.ts'
+
+describe('room music links', () => {
+  it('keeps only provider, kind and id from YouTube and Spotify links', () => {
+    expect(parseMusicUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10')).toEqual({ provider: 'youtube', kind: 'video', id: 'dQw4w9WgXcQ' })
+    expect(parseMusicUrl('https://youtu.be/dQw4w9WgXcQ')).toEqual({ provider: 'youtube', kind: 'video', id: 'dQw4w9WgXcQ' })
+    expect(parseMusicUrl('https://music.youtube.com/playlist?list=PLabcdefghijkl')).toEqual({ provider: 'youtube', kind: 'playlist', id: 'PLabcdefghijkl' })
+    expect(parseMusicUrl('https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x')).toEqual({ provider: 'spotify', kind: 'playlist', id: '37i9dQZF1DXcBWIGoYBM5M' })
+  })
+  it('refuses other hosts, plain http and malformed ids', () => {
+    for (const bad of ['http://youtu.be/dQw4w9WgXcQ', 'https://evil.example/watch?v=dQw4w9WgXcQ', 'https://youtube.com/watch?v=<script>', 'https://open.spotify.com/user/abc', 'javascript:alert(1)', 'not a url'])
+      expect(parseMusicUrl(bad)).toBeNull()
+  })
+  it('builds embeds only on known hosts', () => {
+    expect(musicEmbedUrl({ provider: 'youtube', kind: 'video', id: 'dQw4w9WgXcQ' })).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/)
+    expect(musicEmbedUrl({ provider: 'spotify', kind: 'album', id: '37i9dQZF1DXcBWIGoYBM5M' })).toBe('https://open.spotify.com/embed/album/37i9dQZF1DXcBWIGoYBM5M?theme=0')
+  })
+})

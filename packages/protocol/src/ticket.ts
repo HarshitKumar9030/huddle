@@ -11,6 +11,7 @@ export const TicketClaims = z.object({
   name: z.string().min(1).max(60),
   avatar: z.number().int().min(0).max(10_000),
   kind: z.enum(['dev', 'user']),
+  role: z.enum(['admin', 'moderator', 'member']).default('member'),
   exp: z.number().int(),
 })
 export type TicketClaims = z.infer<typeof TicketClaims>
@@ -24,8 +25,8 @@ function key(secret: string) {
 }
 const b64 = (s: Buffer | string) => Buffer.from(s).toString('base64url')
 
-export function signTicket(claims: Omit<TicketClaims, 'exp'>, secret: string, now = Date.now()): string {
-  const body = JSON.stringify({ ...claims, exp: Math.floor(now / 1000) + TICKET_TTL_S })
+export function signTicket(claims: Omit<TicketClaims, 'exp' | 'role'> & { role?: TicketClaims['role'] }, secret: string, now = Date.now()): string {
+  const body = JSON.stringify({ role: 'member', ...claims, exp: Math.floor(now / 1000) + TICKET_TTL_S })
   const mac = createHmac('sha256', key(secret)).update(body).digest()
   return `${b64(body)}.${b64(mac)}`
 }
