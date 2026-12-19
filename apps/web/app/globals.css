@@ -525,14 +525,12 @@ kbd {
 .call-prompt-text small { display: inline-flex; align-items: center; gap: 4px; }
 .call-full {
   position: fixed; inset: 0; z-index: 11; background: var(--night); color: #fff;
-  padding: calc(max(12px, env(safe-area-inset-top)) + 64px) max(16px, env(safe-area-inset-right)) calc(max(14px, env(safe-area-inset-bottom)) + 140px) max(16px, env(safe-area-inset-left));
+  padding: calc(max(12px, env(safe-area-inset-top)) + 12px) max(20px, env(safe-area-inset-right)) calc(max(14px, env(safe-area-inset-bottom)) + 88px) max(20px, env(safe-area-inset-left));
   display: flex; flex-direction: column; gap: 12px;
 }
 .call-full-head { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .call-full-head b { font-size: 16px; font-weight: 650; }
 .call-full-head span { color: rgba(255, 255, 255, 0.64); flex: 1; }
-.call-full-head .icon-btn { color: #fff; }
-.call-full-head .icon-btn:hover { background: rgba(255, 255, 255, 0.1); }
 .call-grid { flex: 1; min-height: 0; display: grid; gap: 10px; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
 .call-grid .tile { width: auto; height: auto; min-height: 0; background: var(--night-2); }
 .call-grid .tile-screen { grid-column: span 2; }
@@ -552,8 +550,11 @@ kbd {
   /* the dock gained a chat button: drop the zoom readout and separators on phones */
   .dock .dock-zoom, .dock .dock-sep { display: none; }
 }
-/* full-screen call: controls and dock stay on top of the grid */
-.call-controls-wrap, .dock { z-index: 12; }
+/* full-screen call: only the call and its own controls. The campus bar, place search, dock and
+   music card step aside; the controls' minimise button (or Esc) brings them back. */
+.call-controls-wrap { z-index: 12; }
+body:has(.call-full) :is(.hud-top, .dock, .music-wrap) { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity var(--duration-close) var(--ease-out), visibility 0s var(--duration-close); }
+:is(.hud-top, .dock, .music-wrap) { transition: opacity var(--duration-open) var(--ease-out); }
 .call-grid { align-content: center; justify-content: center; grid-template-columns: repeat(var(--cols, 2), minmax(0, 560px)); grid-auto-rows: auto; }
 .call-grid .tile { aspect-ratio: 16 / 10; }
 .theme-toggle-icon { display: inline-grid; transition: opacity var(--duration-open) var(--ease-out); }

@@ -160,7 +160,6 @@ export function CallStage({ call, store }: { call: CallController; store: S }) {
             <div className="call-full-head">
               <b>{room?.visibility === 'private' && <Lock size={14} aria-label="Private" className="call-lock" />}{roomName}</b>
               <span>{v.tiles.length} on the call</span>
-              <button className="icon-btn" onClick={() => store.set({ callFull: false })} aria-label="Exit full screen" title="Exit full screen (Esc)" data-testid="call-full-exit"><Minimize2 size={18} /></button>
             </div>
             <div className="call-grid" style={{ ['--cols' as string]: String(cols) }}>
               {screens.map((t) => (
