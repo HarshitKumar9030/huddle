@@ -1,0 +1,6 @@
+Huddle
+Copyright (c) 2026 HarshitKumar9030 and Huddle contributors
+
+The code is MIT licensed (see LICENSE). Exceptions, which keep their own licences:
+- Art in assets/ and the copies served from apps/web/public/: CC BY 4.0, see assets/LICENSE.md.
+- apps/web/components/vendor/reactbits/: MIT + Commons Clause (React Bits), see that folder's LICENSE.md.
