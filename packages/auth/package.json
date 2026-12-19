@@ -1,0 +1,21 @@
+{
+  "name": "@huddle/auth",
+  "private": true,
+  "type": "module",
+  "description": "Huddle auth primitives: password policy and Argon2id hashing, single-use hashed tokens, email normalization. Server-only.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "@types/node": "24.19.5"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "2.2.2"
+  }
+}
